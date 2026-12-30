@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # Qwen3-0.6B • Verlustfreie BF16-Kompression auf der CPU
 
 ## Reproduktion unter Linux x86-64

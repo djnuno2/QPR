@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR6 – Online-Lernen der Referenzkoeffizienten
 
 Versuch am vollständigen Qwen3-0.6B. Basis sind die drei BF16-Original-Shards mit den Prüfsummen in original.sha256. Das aus den Originalen neu erzeugte QPR5-Archiv hat dieselbe SHA-256 wie der vorherige Versuch. Wie bisher werden die beiden bytegleichen Matrizen für Embeddings und Ausgabekopf einmal gezählt und beide wiederhergestellt. Der Nenner beträgt 596.049.920 Gewichte.

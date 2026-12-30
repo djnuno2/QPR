@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR2 für Qwen3-0.6B
 
 CPU-Forschungsprototyp mit vollständiger BF16-Rekonstruktion. Das Paket enthält Quellcode, Messdaten und Prüfsummen. Gewichte und Archiv sind nicht enthalten.

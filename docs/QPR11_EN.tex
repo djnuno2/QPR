@@ -1,0 +1,322 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,graphicx,listings,xcolor,float}
+\usepackage[margin=25.4mm,footskip=11mm]{geometry}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,pdftitle={QPR: Lossless Predictive Compression of BF16 Weights},pdfauthor={Nuno Rumor}]{hyperref}
+\renewcommand{\abstractname}{Abstract}
+\renewcommand{\refname}{References}
+\renewcommand{\figurename}{Figure}
+\renewcommand{\tablename}{Table}
+\renewcommand{\lstlistingname}{Listing}
+\lstset{basicstyle=\small\ttfamily,language=Python,columns=fullflexible,keepspaces=true,showstringspaces=false,commentstyle=\itshape,frame=lines,framesep=5pt,captionpos=b,literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {ß}{{\ss}}1}
+\emergencystretch=2em
+\raggedbottom
+\widowpenalty=10000 \clubpenalty=10000
+\title{\textbf{QPR -- Lossless Predictive Compression of BF16 Weights}\\[5pt]
+\large Reference Index Coding, Mantissa Contexts, and Row Templates in Qwen3-0.6B}
+\author{Nuno Rumor\\[3pt]
+\small Independent Researcher\\[3pt]
+\small Technical Research Report, Version 3.1 (English translation of Version 3.0)}
+\date{\normalsize December 30, 2026\\[3pt]\small Bilingual edition DOI: \href{https://doi.org/10.5281/zenodo.25776453}{10.5281/zenodo.25776453}\\[3pt]Original German publication: \href{https://doi.org/10.5281/zenodo.25776063}{10.5281/zenodo.25776063}}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent We investigate how much storage can be saved through prediction of individual mantissa bits and shared templates for similar embedding rows. QPR11 reconstructs all three Qwen3-0.6B Safetensors files byte-for-byte. The archive occupies 767,325,395 bytes including metadata, or \textbf{10.298807 bits per weight} when the tied embedding matrix is counted once. Storage is reduced by 35.63\,\% relative to the BF16 payload. Relative to the already compressed QPR8 baseline, the additional saving is 0.261\,\%. Of this gain, 99.35\,\% comes from only 2,202 embedding rows. The two templates were selected on the model under study. Their transferability remains open. The complete experimental source code, measurement logs, and reproduction scripts are publicly available \cite{r7}.
+\end{abstract}
+\section{Introduction}
+When comparing adjacent rows in the last embedding block, a pattern emerges: the least significant mantissa bit agrees in 53.59\,\% of cases. Excluding row pairs in which at least half the weights are bit-identical leaves 50.004\,\%. What appears to be a property of individual bits can largely be explained by groups of similar rows.
+
+\paragraph{Research question.} How can this structure be exploited while preserving every input bit? We examine two approaches on the same checkpoint. The first refines the probabilities of individual mantissa bits. The second represents a row by a template and exact deviations from it. We fully account for the storage cost of the selected rows and templates.
+
+\paragraph{Results.} Within QPR9, the additional neighboring bits save 2,155 bytes. With row templates, QPR11 saves a further 1,994,440 bytes over QPR9. These magnitudes indicate where further investigation is worthwhile. The measurement concerns archival storage; it does not demonstrate faster inference.
+\section{Related Work and Data}
+ZipNN \cite{r1} exploits the uneven distribution of exponents for model compression. DFloat11 \cite{r2} decomposes variable-length Huffman decoding into small table accesses. ZipServ \cite{r3} arranges codes as bit masks and integrates reconstruction into matrix multiplication. These studies illustrate why archive size and runtime must be measured separately.
+
+Ingot \cite{r4} is conceptually closer. It uses already known rows and tensors for prediction. The author reports 10.3820 bits per weight for Qwen2.5-32B-Instruct. Direct comparison of codecs requires the same checkpoint and counting convention. This study therefore compares only variants of our own implementation on identical inputs.
+
+\subsection{What Counts as a Weight?}
+The input consists of three local BF16 shards from the Qwen3 family \cite{r5}. The files contain 751,632,384 stored values. The output matrix lm\_head and input matrix embed\_tokens each contain 151,936 $\times$ 1,024 bit-identical words. We count the shared matrix once and restore both copies. Appendix A specifies the file hashes of the checkpoint under study.
+
+\begin{table}[H]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}\toprule
+Component & Weight count & Treatment\\
+\midrule
+196 projection matrices & 440,401,920 & rANS and escapes\\
+Embedding matrix & 155,582,464 & rANS and templates\\
+113 normalization vectors & 65,536 & shared Zlib block\\
+Total N & 596,049,920 & counted once\\
+\bottomrule\end{tabular*}
+\caption{\small The 310 unique tensors form the denominator for every rate. The raw files also contain the second matrix copy and the Safetensors headers.}
+\end{table}
+\subsection{Metrics}
+\begin{equation}R=\frac{8B}{N},\qquad S=1-\frac{B}{2N},\qquad G=1-\frac{B}{B_{\mathrm{reference}}}\end{equation}
+B denotes all archive bytes, including tables, templates, and file headers. R measures bits per weight. S compares against 1,192,099,840 bytes of BF16 payload. G measures the incremental saving over an already compressed archive. The decoder and tables computed from its program code are part of the runtime system.
+
+\section{Prediction from Reconstructed Rows}
+The encoder arranges projection matrices so each row contains 1,024 values. It transposes the attention output projections and downward MLP projections. Together with 19 embedding blocks, this produces 215 packets. The stored row permutations can be reversed after decoding.
+
+\subsection{References and Scaling}
+The encoder selects up to 16 already available reference rows per row. They may also come from an earlier matrix. QPR8 stores references as ranks in reconstructible candidate lists. The decoder reads the selection from the archive and need not repeat the encoder's similarity search.
+
+For column j, $c_j$ describes the stored column scale; for row i, $s_i$ describes the row scale. Both are specified logarithmically in sixteenth steps. Features z are obtained from scaled reference values u. Each reference is normalized to a mean square near one.
+
+\begin{equation}u_{kj}=w_{r_k,j}\,2^{-c_j/16},\qquad z_{kj}=u_{kj}\sqrt{\frac{1024}{\sum_l u_{kl}^2+10^{-30}}}\end{equation}
+\begin{equation}y_j=w_{ij}\,2^{-(s_i+c_j)/16},\qquad \widehat y_j=a_{ij}+\beta^{T}z_j\end{equation}
+The optional term a is a correction described in the packet, constructed from weighted outer products. Without correction, a is zero. Without references, the dot product is omitted. The target y is used for adaptation only after decoding.
+
+\subsection{Rank Coding of References (QPR8)}
+QPR8 uses a dynamically reconstructible candidate list. For each packet a graph is built from previously decoded reference indices. The first reference of a row is a directly coded distance. For each subsequent reference in mode 22, up to 64 most recently inserted neighbors of each already read reference are examined in reverse insertion order. Invalid and duplicate candidates are discarded, and the list is capped at 255 entries. Rank zero signals a directly coded distance. An adaptive arithmetic coder stores ranks and distances. Since both sides construct the graph from already known references, no additional templates are necessary.
+
+The archive shrinks from 769,449,722 to 769,332,832 bytes relative to QPR6. Of this difference, 73,265 bytes are the additional gain over an arithmetic control without a candidate list. Details and the executable decoder are available under \texttt{baseline/qpr8/} in the repository.
+
+\subsection{Recursive Least Squares}
+\begin{equation}v=Pz_j,\quad D=1+z_j^Tv,\quad K=v/D\end{equation}
+\begin{equation}\beta\leftarrow\beta+K(y_j-\widehat y_j),\qquad P\leftarrow P-Kv^T\end{equation}
+P controls the adaptation strength. At the start of a row, P is diagonal. In zero-start mode the codec initializes $\beta$ to zero and the diagonal to 0.25 for the first reference and 0.07 for further references. In the second mode, coefficients start with stored signs and magnitudes of 0.275 and 0.193 respectively. The diagonal then starts at 0.0225 and 0.0036.
+
+The formulas express the mathematical operation. The order and precision of floating-point operations in the reference program are relevant to decoder compatibility.
+
+\section{From Prediction to Coding Interval}
+A prediction of zero can be decoded correctly even for a negative weight. What matters is that both sides assign every possible symbol the same interval. The prediction affects interval width and hence the number of bits required.
+
+\subsection{Distribution over BF16 Words}
+The factor D in Equation 4 increases the assumed spread when the prediction is uncertain. For D above 1.02189, the codec sets $\Delta q$ to the rounded value of 8 $\log_2$ D, capped at 80. Otherwise $\Delta q$ is zero. Scale index q is the sum of $s_i$, $c_j$, and $\Delta q$, capped at 255. The mean is rescaled by a factor $2^{-1/16}$ per step of $\Delta q$ and rounded to a grid with spacing 1/16 from $-$8 to 8.
+
+One of seven distribution shapes describes central values and outliers. With the standard normal cumulative distribution function $\Phi$, standardized distance t, and widths $\sigma_1$, $\sigma_2$,
+
+\begin{equation}F(t)=(1-\lambda)\Phi(t/\sigma_1)+\lambda\Phi(t/\sigma_2).\end{equation}
+The difference of F at the two rounding boundaries of a BF16 value gives its model probability mass. For pure Gaussian forms, $\lambda$ = 0. The implementation tabulates 4,096 magnitude words per sign and one escape symbol. Outside the window, the escape is followed by the complete 16-bit word with reversible sign adjustment.
+
+\subsection{Seven Mantissa Decisions}
+QPR9 retains the interval for sign and exponent. For each mantissa bit, starting with the most significant, p is the current fraction of the left subinterval. Four table values $\theta$ adjust this fraction.
+
+\begin{equation}p'=p+p(1-p)\,\frac{\theta_1+\theta_2+\theta_3+\theta_4}{32768}\end{equation}
+The tables account for matrix role and relative exponent class, neighboring bits, absolute exponent, and the mantissa prefix so far. The decoder rounds the boundary to an integer position and reserves at least one position for each remaining word. Together the seven steps determine one symbol interval for rANS.
+
+The 2,101 integer coefficients contain 613 nonzero values. The compressed extra header, including the length field, occupies 1,371 bytes.
+
+\section{Why rANS Decodes Losslessly}
+Range Asymmetric Numeral Systems (rANS) \cite{r6} store information in an integer state. Each symbol s is assigned the start $C_s$ and positive width $f_s$ of its interval. The intervals completely partition the range from 0 to M $-$ 1. QPR11 uses M = $2^{24}$.
+
+\begin{equation}S'=\left\lfloor S/f_s\right\rfloor M+C_s+(S\;\mathrm{mod}\; f_s)\end{equation}
+\begin{equation}x=S'\;\mathrm{mod}\; M,\qquad C_s\leq x<C_s+f_s\end{equation}
+\begin{equation}S=f_s\left\lfloor S'/M\right\rfloor+x-C_s\end{equation}
+Why does the inverse work? Write S as q $\cdot$ $f_s$ + r. Since r is smaller than $f_s$, $C_s$ + r falls within the correct symbol interval. Division of $S'$ by M gives q. The remainder minus $C_s$ gives r. The decoder therefore recovers both the symbol and the old state.
+
+\subsection{An Example with 16 Interval Positions}
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={One rANS step without renormalization.}]
+def encode(state, start, width, M):
+    q, remainder = divmod(state, width)
+    return q * M + start + remainder
+
+def decode(state, start, width, M):
+    q, position = divmod(state, M)
+    assert start <= position < start + width
+    return q * width + position - start
+
+code = encode(23, 5, 4, 16)
+assert code == 88
+assert decode(code, 5, 4, 16) == 23
+\end{lstlisting}
+\end{minipage}\par
+\noindent\smallskip The functions are executable. The example assumes a known interval. In the actual decoder, Equations 6 and 7 determine the boundaries for the search for s.
+
+In the example, 23 = 5 $\cdot$ 4 + 3. The new state is 5 $\cdot$ 16 + 5 + 3 = 88. Its position 8 lies in the half-open interval [5, 9). The reverse path yields 5 $\cdot$ 4 + 8 $-$ 5 = 23. An incorrect interval would already violate the first assertion.
+
+\subsection{Finite States and Ordering}
+The example omits renormalization. Before encoding, when S $\geq$ $f_s$ $\cdot$ $2^{39}$, the codec emits the lower 32 bits. During decoding it reads a word when the state falls below $2^{31}$. It calculates row intervals in forward order and encodes them in reverse order. Thus the forward decoder always has the reconstructed values available. At packet end it checks that the initial state $2^{31}$ and the end of the stream have been reached.
+
+\section{Shared Embedding Templates}
+The key observation emerged when comparing adjacent rows. In the last embedding block, the least significant mantissa bit agreed in 53.5904\,\% of comparisons. After excluding 390 of 4,479 row pairs with at least 512 identical words, the rate fell to 50.0036\,\%. This post hoc diagnosis motivated a row-level test.
+
+\subsection{Selection and Side Information}
+Two rows selected after inspecting the data serve as templates $T_0$ and $T_1$. Their zero-based indices are 138,380 and 151,680. For each raw BF16 word B, the indicator function counts exact matches. Template 0 wins ties.
+
+\begin{equation}m_{ik}=\sum_{j=0}^{1023}\mathbf{1}[B_{ij}=T_{kj}],\quad k_i=\arg\max_k m_{ik}\end{equation}
+A row is coded separately if its best match has at least 512 identical words. 1,946 rows use the first template and 256 the second. The archive contains the templates themselves, target indices, and template selections. The decoder inserts these rows in the stored order and skips their rANS symbols.
+
+\subsection{Exact Raw-Word Differences}
+\begin{equation}d=((B-T+32768)\;\mathrm{mod}\; 65536)-32768,\quad B=(T+d)\;\mathrm{mod}\; 65536\end{equation}
+ZigZag maps 0, $-$1, +1, $-$2, and +2 to codes 0, 1, 2, 3, and 4. The operation is defined for all 65,536 bit patterns, including wraparound at the word boundary. Distance between patterns is not a uniform distance on the real number line.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={16-bit word differences and their inverse.}]
+def difference(word, template):
+    # Map into the signed 16-bit interval.
+    d = (word - template + 32768) % 65536 - 32768
+    return 2 * d if d >= 0 else -2 * d - 1
+
+def restore(code, template):
+    magnitude = code // 2
+    d = magnitude if code % 2 == 0 else -magnitude - 1
+    return (template + d) % 65536
+
+assert difference(0x3BE1, 0x3BE0) == 2
+assert restore(2, 0x3BE0) == 0x3BE1
+\end{lstlisting}
+\end{minipage}\par
+\noindent\smallskip In row 123,806, column 11, template 0x3BE0 and code 2 reconstruct original 0x3BE1. Zero-based indexing matches the reference code. The appendix test checks all 65,536 target words against four templates.
+
+\section{Experiment and Controls}
+All variants use the same checkpoint and counting convention. The primary measurement is the written archive length. Each archive contains the data the corresponding decoder needs for this model. Experiments use CPU code in Python and C++. No inference performance was measured.
+
+\subsection{How Do the Variants Differ?}
+\begin{table}[H]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}\toprule
+Variant & Baseline & Additional mechanism\\
+\midrule
+QPR8 & QPR6 & Rank-coded reference indices\\
+QPR9 without neighbors & QPR8 & Mantissa tables without neighboring bits\\
+QPR9 & QPR8 & All four mantissa contexts\\
+QPR10 & QPR9 & References to 439 exact duplicates\\
+QPR11 & QPR9 & Two templates with residuals\\
+\bottomrule\end{tabular*}
+\caption{\small QPR10 and QPR11 are alternative extensions of QPR9. Their savings must not be added together. QPR10 compares entire rows even across block boundaries.}
+\end{table}
+\subsection{Fitting and Control}
+For the new mantissa tables, every fourth row in coding order is held out. From the remaining rows, the encoder accumulates error r for each feature as the sum of observed zero-bit indicator minus p, and information H as the sum of p(1 $-$ p). It centers neighboring features within groups of eight. A contribution becomes active only when the absolute value of r exceeds 2.8 $\sqrt H$.
+
+The encoder scales r/(H + 10,000) by 0.60, 1.00, 0.32, or 0.20 for each feature family. It clips the result to $\pm$0.15 and rounds after multiplying by 32,768. These heuristic parameters are part of the implementation. The control rows isolate only the fitting of the new tables. The rest of the codec and template selection use the entire checkpoint.
+
+\subsection{Reconstruction Verification}
+The archived runs \cite{r7} verified QPR9, QPR10, and QPR11 using SHA-256 and direct byte comparison of all three files. SHA-256 comparisons are available for the control variant. For this report, input hashes, template selection, the four layouts, and byte accounting were checked again. The entire chain from QPR4 was not rerun for the report.
+
+\section{Measurement Results}
+\begin{table}[H]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}\toprule
+Method & Archive bytes & Bits/weight & Gain vs QPR8\\
+\midrule
+BF16 payload & 1,192,099,840 & 16.000000 & –\\
+QPR6 & 769,449,722 & 10.327319 & -116,890\\
+QPR8 & 769,332,832 & 10.325750 & 0\\
+QPR9 without neighbors & 769,321,990 & 10.325605 & 10,842\\
+QPR9 & 769,319,835 & 10.325576 & 12,997\\
+QPR10 & 768,844,360 & 10.319194 & 488,472\\
+QPR11 & 767,325,395 & 10.298807 & 2,007,437\\
+\bottomrule\end{tabular*}
+\caption{\small Positive differences are in bytes. The first row is a calculated reference without a container. All QPR sizes are measured files including metadata \cite{r7}.}
+\end{table}
+\subsection{Which Step Saves the Most Bytes?}
+The additional neighboring bits save a net 2,155 bytes relative to QPR9 without neighbors. Before table costs, the 196 projections together gain only 8 bytes. The first 15 embedding blocks lose 1,716 bytes, while the last four gain 3,980 bytes. The extra table cost of 117 bytes explains the difference from the net figure.
+
+QPR11 removes 2,368,240 bytes from the QPR9 stream. The smallest template layout occupies 373,796 bytes plus a four-byte length field. The net saving over QPR9 is 1,994,440 bytes. QPR10 saves 475,475 bytes relative to the same baseline.
+
+\subsection{Effect of Storage Order}
+\begin{figure}[H]\centering\small\begin{tabular}{@{}llr@{}}
+Row-major & \textcolor{black!68}{\rule{204.53pt}{6pt}} & 418,792\\
+Column-major & \textcolor{black!68}{\rule{195.76pt}{6pt}} & 400,836\\
+Rows, split bytes & \textcolor{black!68}{\rule{205.93pt}{6pt}} & 421,676\\
+Columns, split bytes & \textcolor{black!68}{\rule{182.55pt}{6pt}} & 373,796\\
+\end{tabular}
+\caption{\small Size of the LZMA-compressed extra block in bytes, excluding the length field. All bars start at zero. Separating high and low bytes helps here only with column-major order.}
+\end{figure}
+Of 2,254,848 words, 601,500 differ from their template, including 339,496 by exactly one code step. 174 rows exactly match a template. QPR10 searches for duplicates among all earlier rows.
+
+\section{Sensitivity and Transferability}
+\subsection{How Sensitive Is Selection?}
+We checked all 151,936 rows again using the same two templates. The number of selected rows falls especially sharply between 640 and 768 required matches. Lowering the threshold to 256 includes only eleven additional rows.
+
+\begin{figure}[H]\centering\small\begin{tabular}{@{}llr@{}}
+256 matches & \textcolor{black!68}{\rule{206.55pt}{6pt}} & 2,213\\
+512 matches $\cdot$ QPR11 & \textcolor{black!68}{\rule{205.52pt}{6pt}} & 2,202\\
+640 matches & \textcolor{black!68}{\rule{162.4pt}{6pt}} & 1,740\\
+768 matches & \textcolor{black!68}{\rule{57.4pt}{6pt}} & 615\\
+896 matches & \textcolor{black!68}{\rule{43.49pt}{6pt}} & 466\\
+1,024 matches & \textcolor{black!68}{\rule{16.24pt}{6pt}} & 174\\
+\end{tabular}
+\caption{\small Number of selected rows at varying minimum match counts, recomputed for this report. Archive sizes for the alternatives were not measured. The choice of 512 is therefore not a demonstrated optimum.}
+\end{figure}
+Of 2,202 selected rows, 2,183 occur in the final four blocks. This concentration suggests a checkpoint-specific property. The role of token assignment or training cannot be inferred from the weights alone. An informative follow-up would define the template search in advance and evaluate unchanged checkpoints across several model families.
+
+\subsection{Limitations}
+The experiment covers every word of a fixed set of files. Its archive size has no sampling error. However, an independent sample from other models is missing. Thresholds and selection of the smallest of four layouts were also determined on the evaluation model. The necessary data are included in the archive. Model selection remains exploratory.
+
+An additional AI-assisted investigation of a modified Qwen3.8-27B checkpoint found no comparable near-identical embedding rows in a sample. It did not include an exhaustive pairwise comparison. Because the model weights were modified, the run is excluded from the quantitative benchmark. QPR8 and QPR9 were not implemented in that port, so their effects on the unmodified 27B model remain unknown. Reference index coding and mantissa contexts do not require the row templates used in QPR11. When transferring to other checkpoints, these components should be evaluated individually with full cost accounting.
+
+Correctness depends on identical integer interval boundaries. Computation uses floating-point functions such as erfc, exp2, and log2. Different rounding may change the rANS state. The tests confirm the reported CPU run. Cross-platform bit identity requires testing with additional compilers and processors.
+
+\section{What Is the Storage Saving Worth?}
+For a distribution platform, the difference relative to the best already available alternative matters. For an inference engine, load time, working memory, bandwidth, and throughput also matter. An improved archive rate alone does not answer any of these runtime questions.
+
+\subsection{A Simple Cost Model}
+Let $\Delta B$ be bytes saved per delivery, c the price per decimal GB, n the number of deliveries, d the additional decoding cost per delivery, and F the one-time incremental cost. With other costs unchanged, the net effect is
+
+\begin{equation}V=n\left(\frac{\Delta B}{10^9}c-d\right)-F.\end{equation}
+For 100,000 complete transfers, QPR11 saves about 200.74 GB over QPR8. At a purely illustrative price of EUR 0.05 per GB, this would be EUR 10.04 before computing and development costs. At 1 Gbit/s the ideal per-transfer time saving is around 16.1 ms. This calculation assumes a saturated connection without caching and is not a measured end-to-end speedup.
+
+\subsection{Reconstruction Costs}
+In near.cpp, the reference decoder allocates 7 $\times$ 16 $\times$ 129 tables. Each contains 8,194 four-byte entries and 4,096 two-byte entries. This amounts to about 564.5 MiB for precomputed probabilities and search aids alone. The shared baseline already incurs this memory cost. It is neither the incremental template cost nor the total process memory.
+
+Additional costs include row dependencies and up to 16 $\times$ 16 entries for RLS adaptation. The decoder processes columns within a row in a fixed order. Available packet-level parallelism, GPU throughput, energy demand, and cost per token were not measured.
+
+\section{Conclusion}
+For this project, the additional saving of 0.261\,\% over QPR8 does not currently justify commercial development of the entire codec. Separating frequent row patterns from exact deviations remains interesting as a research result in its own right. An economically relevant follow-up would combine only this component with a simple, fast baseline coder and measure total loading time.
+
+\begin{thebibliography}{9}\small
+\bibitem{r1} M. Hershcovitch et al. (2024). ZipNN: Lossless Compression for AI Models. \url{https://arxiv.org/abs/2411.05239}
+\bibitem{r2} T. Zhang et al. (2025). 70\% Size, 100\% Accuracy: Lossless LLM Compression for Efficient GPU Inference via Dynamic-Length Float (DFloat11). \url{https://arxiv.org/abs/2504.11651}
+\bibitem{r3} R. Fan et al. (2026). ZipServ: Fast and Memory-Efficient LLM Inference with Hardware-Aware Lossless Compression. \url{https://arxiv.org/abs/2603.17435}
+\bibitem{r4} D. Herrera, TeamIDE (2026). What Is Left in Trained LLM Weights? Ingot, technical report. \url{https://teamide.dev/research/papers/ingot.pdf}
+\bibitem{r5} A. Yang et al. (2025). Qwen3 Technical Report. Model family and architecture. \url{https://arxiv.org/abs/2505.09388}
+\bibitem{r6} J. Duda (2013). Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding. \url{https://arxiv.org/abs/1311.2540}
+\bibitem{r7} Nuno Rumor (2026). \emph{QPR: Lossless predictive coding of BF16 language model weights}. Reference implementation, measurement logs, and reproduction. MIT license. \url{https://github.com/djnuno2/QPR}. Immutable research revision: \url{https://github.com/djnuno2/QPR/tree/e8daa851470738a1d5895dad8cc49c756486c572}.
+\end{thebibliography}
+\appendix
+\section{Implementation and Reproduction}
+\subsection{Displaying a BF16 Word}
+For display, the 16 bits are shifted into the upper half of a Float32 word. The lower bits are zero. The codec itself reconstructs the raw word.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Reading a BF16 word as Float32.}]
+import struct
+
+def read_bf16(word):
+    # BF16 occupies the upper 16 bits of IEEE Float32.
+    four_bytes = (word << 16).to_bytes(4, "big")
+    return struct.unpack(">f", four_bytes)[0]
+
+assert read_bf16(0x3BE0) == 0.0068359375
+assert read_bf16(0x3BE1) == 0.006866455078125
+\end{lstlisting}
+\end{minipage}\par
+\noindent\smallskip One step in the raw word changes this particular example by 0.000030517578125. This distance depends on the exponent.
+
+\subsection{Code and Data Availability}
+The complete reference implementation, preceding stages, measurement logs, and checksums are publicly available under the MIT license at \url{https://github.com/djnuno2/QPR}. The commit specified in reference \cite{r7} identifies the exact version. Model weights are not included. The README contains the model revision and instructions to restore the exact file layout.
+
+\subsection{One Reference Instead of a Matrix}
+For a single reference, $\beta$, P, and z become scalars. The following step receives the target only after decoding it. The first prediction is zero. With a second feature z = 2, the predicted value would already be 0.5.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={A scalar recursive adaptation step.}]
+def learn(beta, P, z, target, correction=0.0):
+    # One reference. P describes remaining uncertainty.
+    prediction = correction + beta * z
+    factor = P * z / (1 + P * z * z)
+    beta_new = beta + factor * (target - prediction)
+    P_new = P - factor * P * z
+    return prediction, beta_new, P_new
+
+previous, beta, P = learn(0.0, 0.25, 2.0, 1.0)
+assert (previous, beta, P) == (0.0, 0.25, 0.125)
+\end{lstlisting}
+\end{minipage}\par
+\noindent\smallskip Scalar special case of Equations 4 and 5. The executable file beispiele.py contains all four listings and tests of the inverse functions.
+
+\subsection{Checkpoint Verification}
+SHA-256 of the three inputs and the QPR11 archive in hexadecimal.
+
+\noindent{\small\texttt{03   1c1cfd9f5c44586fee4c1b50f52eba74e6dbfe171df7f3c781fa9e0670a2ef3c}}\par
+\noindent{\small\texttt{02   c434db49d16e9b84ac24ee7ca9cc97d9c0b122e45d323e5c10501fe68ec8089c}}\par
+\noindent{\small\texttt{01   cb207daaee35738a044c6d01c51b8297e9427efe77b7dfe48a4d5ccba12ea339}}\par
+\noindent{\small\texttt{11   7dfbfd74336e5d3a538c24e020e4af8bf29ab21a484577bbe5a24e91f8661226}}\par
+03, 02, 01 = Safetensors files. 11 = model.qpr11. Weights must be provided separately.
+
+\section{Reproduction Guide}
+The public repository contains the original implementation and measurement logs under \texttt{data/}. The quick check requires Python 3.11 or newer and NumPy. It verifies the three SHA-256 values, the shared matrix, selected rows, and accounting from near.log. Full reproduction under Linux additionally requires g++ with C++20, Bash, and the tools described in data/README.md.
+
+\noindent{\small\texttt{python beispiele.py}}\par
+\noindent{\small\texttt{python pruefung.py /path/to/project\_sources}}\par
+For the full run, create a fresh copy under data with the project\_sources folder containing the three original files as described in README.md. Run bash reproduce.sh there. The quick check alone does not validate the rANS stream. The byte comparisons in the text come from the logged full runs.
+
+\paragraph{Disclosure.} AI assistants (ChatGPT and Claude) supported development, evaluation, and preparation of the report. The human author is responsible for the publication and its contents. No external peer review or independent replication is available. The English translation preserves the original measurements and was prepared with AI assistance.
+\end{document}

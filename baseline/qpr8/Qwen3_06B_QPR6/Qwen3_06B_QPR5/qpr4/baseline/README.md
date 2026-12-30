@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR3 – Verteilungen und Metadaten von Qwen3-0.6B
 CPU-Prototyp für die drei Projekt-Shards. Das ZIP enthält Quellcode, Messdaten und Prüfsummen. Es enthält keine Modellgewichte. Als Eingabe dient das geprüfte QPR2-Archiv mit der SHA-256 aus archive2.sha256. Der Unterordner qpr2 enthält die Quellen zur Erzeugung dieses Archivs aus den drei Originalen.
 

@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR5 – Niedrigrangige Vorhersage der QPR4-Residuen
 
 Versuch am vollständigen Qwen3-0.6B mit 596.049.920 einzeln gezählten BF16-Gewichten. Die drei Eingabedateien stammen aus der verifizierten QPR4-Rekonstruktion. Die SHA-256-Werte der Eingaben stehen in bestdecoded.txt. Die zwei Modelleingaben lm_head und embed_tokens sind bytegleich und werden wie bei QPR4 nur einmal gezählt. Beide werden wiederhergestellt.

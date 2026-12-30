@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # Qwen3-0.6B – Versuch zur Zeilenreihenfolge
 
 Die Frage ist, ob sich eine geänderte Reihenfolge bei der verlustfreien Vorhersage nach allen Kosten auszahlt. Jede Referenz verweist auf eine bereits dekodierte Zeile. Nach jedem Paket wird die ursprüngliche Reihenfolge wiederhergestellt. Das erlaubt eine unabhängige Wahl pro Projektionsmatrix oder Embedding-Block. Es werden 196 Matrizen und 19 Embedding-Blöcke verarbeitet. Das Modell hat 596.049.920 einmal gezählte BF16-Werte. Die identischen Tensoren lm_head und embed_tokens werden beim Entpacken beide geschrieben.

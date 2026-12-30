@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR7 – Referenzsuche anhand des Zeilenanfangs
 
 CPU-Experiment mit Qwen3-0.6B. Ziel ist eine verlustfreie Rekonstruktion ohne die expliziten Referenzlisten, Referenzanzahlen und Vorzeichen aus QPR6. Die Modellgewichte und die großen Archive sind nicht im ZIP enthalten. Der Nenner umfasst 596.049.920 BF16-Gewichte wie bei QPR6. Die identischen Tensoren lm_head und embed_tokens werden einmal gezählt und beide wiederhergestellt.

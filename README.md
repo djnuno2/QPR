@@ -1,6 +1,6 @@
 # QPR — lossless predictive coding of BF16 language model weights
 
-**Author: Nuno Rumor (independent researcher).** [Research preprint](docs/QPR11_Volltext.pdf) · DOI: [10.5281/zenodo.25776063](https://doi.org/10.5281/zenodo.25776063).
+**Author: Nuno Rumor (independent researcher).** [English research preprint](docs/QPR11_EN.pdf) · [German research preprint](docs/QPR11_Volltext.pdf) · Bilingual edition DOI: [10.5281/zenodo.25776453](https://doi.org/10.5281/zenodo.25776453) · [All versions](https://doi.org/10.5281/zenodo.25776062) · [Original German preprint](https://doi.org/10.5281/zenodo.25776063).
 
 Research reference implementation with full source, benchmark records, decoder, build scripts and a reproducibility guide. MIT-licensed project code. The upstream Qwen weights are separately licensed and are not redistributed here.
 
@@ -22,7 +22,7 @@ Denominator: 596,049,920 BF16 values (310 unique tensors). The byte-identical ti
 ## Method and why QPR8/QPR9 matter
 
 - **QPR2–QPR6:** reversible prediction using row/column scales, previous-row references, adaptive regression, mixture probability distributions and integer rANS entropy coding. The predicted value only defines a probability interval; decoding restores the exact original 16-bit word.
-- **QPR8:** rank-codes reference indices from a graph of previously decoded references. The first reference is a direct distance; later references may use one of up to 255 deterministic candidates, or a direct distance on a miss. Mode 22 uses up to 64 recently added neighbors per already decoded reference. This changes metadata coding without losing any references or requiring near-identical rows. See [QPR8 source and README](baseline/qpr8/README.md).
+- **QPR8:** rank-codes reference indices from a graph of previously decoded references. The first reference is a direct distance; later references may use one of up to 255 deterministic candidates, or a direct distance on a miss. Mode 22 uses up to 64 recently added neighbors per already decoded reference. This changes metadata coding without losing any references or requiring near-identical rows. See [QPR8 English guide and source](baseline/qpr8/README.en.md).
 - **QPR9:** adjusts the seven mantissa-bit probability splits using context (matrix role, exponent classes, prior prefix, available left/upper/previous-layer bits). Additional neighbor context provides 2,155 bytes net reduction on this checkpoint. The entropy coder retains every word.
 - **QPR10/11:** optional use of exact duplicate or near-identical embedding rows. QPR11 stores two prototype rows, positions, template choices and exact modular differences, Zigzag-coded and compressed with LZMA. Selected rows are reconstructed before they can be referenced by later predictions.
 
@@ -72,12 +72,15 @@ In a fresh output directory with `decode11.py`, `unpack.py`, `near.so`, `rank.so
 python decode11.py model.qpr11 --write
 ```
 
-Without --write the decoder computes checksums only. Compile native modules on the target machine using the original scripts. Verify all shards with SHA-256 and cmp against the expected inputs. See [full original instructions](data/README.md) for all stages.
+Without --write the decoder computes checksums only. Compile native modules on the target machine using the original scripts. Verify all shards with SHA-256 and cmp against the expected inputs. See [English reproduction instructions](data/README.en.md) · [German original](data/README.md) for all stages.
 
 ## Repository map
 
+All historical README guides have English companions named README.en.md. Original raw logs, checksums, filenames, and executable source remain unchanged. See [English documentation index](docs/README.en.md).
+
 - [data/](data/) — reference codec, encoder/decoder, reproduction scripts, original CSVs, logs, checksums and nested baseline source archives.
 - [baseline/qpr8/](baseline/qpr8/) — browse the original QPR8 and predecessor sources, including rank coding and baseline experiments.
+- [docs/QPR11_EN.pdf](docs/QPR11_EN.pdf) — complete English translation; [LaTeX manuscript](docs/QPR11_EN.tex).
 - [docs/QPR11_Volltext.pdf](docs/QPR11_Volltext.pdf) — German research preprint, with equations, examples, results and repository references (no embedded source archive); [LaTeX manuscript](docs/QPR11.tex).
 - [beispiele.py](beispiele.py) — runnable educational examples, no model required.
 - [pruefung.py](pruefung.py) — model-dependent quick verification.

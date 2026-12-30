@@ -1,3 +1,5 @@
+[English version](README.en.md)
+
 # QPR8 – Rangcodierung der Referenzindizes
 
 CPU-Test auf dem vollständigen Qwen3-0.6B. QPR6 und QPR8 verwenden dieselben 596.049.920 einmal gezählten BF16-Gewichte, Referenzen, Skalen und Vorhersagen. lm_head und embed_tokens sind bytegleich und werden beide wiederhergestellt. Das neue Format ändert ausschließlich die Verpackung der Metadaten. Es benötigt keine separat kodierten Anfangswerte wie QPR7.
