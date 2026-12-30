@@ -1,0 +1,4 @@
+Payload QPR6, first Q6 only, first Q6 plus prefix128, automatic128: 765823164 771753392 774354328 777855284
+Delta 5930228 2600936 3500956
+Control XZ bytes incl indices 1050948
+Control size estimates 773425262 776027058

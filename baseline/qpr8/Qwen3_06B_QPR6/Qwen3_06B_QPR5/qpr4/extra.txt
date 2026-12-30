@@ -1,0 +1,7 @@
+QPR3 plus order options (766018224, 3934780, 11223, 770053131)
+QPR3 plus reverse (766024884, 3941996, 215, 770055999)
+control plus order options (765938328, 3994384, 29911, 770051527)
+2 side 1164032 xz 890520
+3 side 145504 xz 96472
+proj packet counts 0,1,2,3,4 [151  34   0   0  11] packet difference vs QPR3 -4695
+embed packet counts 0,1,2,3,4 [15  2  1  1  0] packet difference vs QPR3 -1546

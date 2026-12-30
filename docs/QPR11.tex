@@ -1,0 +1,307 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,booktabs,graphicx,listings,xcolor}
+\usepackage[margin=25.4mm,footskip=11mm]{geometry}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,pdftitle={QPR11: Verlustfreie Kompression von BF16-Gewichten},pdfauthor={Local LLM Komprimierung}]{hyperref}
+\renewcommand{\abstractname}{Zusammenfassung}
+\renewcommand{\refname}{Literatur}
+\renewcommand{\figurename}{Abbildung}
+\renewcommand{\tablename}{Tabelle}
+\renewcommand{\lstlistingname}{Listing}
+\lstset{basicstyle=\small\ttfamily,language=Python,columns=fullflexible,keepspaces=true,showstringspaces=false,commentstyle=\itshape,frame=lines,framesep=5pt,captionpos=b,literate={ä}{{\"a}}1 {ö}{{\"o}}1 {ü}{{\"u}}1 {ß}{{\ss}}1}
+\emergencystretch=2em
+\raggedbottom
+\widowpenalty=10000 \clubpenalty=10000
+\title{\textbf{Welche Struktur bleibt in BF16-Gewichten?}\\[5pt]
+\large QPR11 und die verlustfreie Kompression von Qwen3-0.6B}
+\author{Projekt Local LLM Komprimierung\\[3pt]
+\small Technischer Forschungsbericht, Version 2.0}
+\date{\normalsize 21. Dezember 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent Wir untersuchen, wie viel sich durch die Vorhersage einzelner Mantissenbits und durch gemeinsame Vorlagen für ähnliche Embedding-Zeilen einsparen lässt. QPR11 rekonstruiert alle drei Safetensors-Dateien von Qwen3-0.6B bytegenau. Das Archiv belegt einschließlich Metadaten 767.325.395 Byte oder \textbf{10,298807 Bit je Gewicht} bei einmaliger Zählung der geteilten Embedding-Matrix. Gegenüber der BF16-Nutzlast sinkt der Speicherbedarf um 35,63\,\%. Gegenüber der bereits komprimierten Basis QPR8 bleiben 0,261\,\% zusätzlicher Gewinn. Davon stammen 99,35\,\% aus nur 2.202 Embedding-Zeilen. Die beiden Vorlagen wurden am untersuchten Modell ausgewählt. Ob sich der Befund auf andere Modelle überträgt, ist offen.
+\end{abstract}
+\section{Einleitung}
+Beim Vergleich benachbarter Zeilen im letzten Block der Embedding-Matrix fällt eine Regelmäßigkeit auf. Das niedrigste Mantissenbit stimmt in 53,59\,\% der Fälle überein. Entfernt man die Zeilenpaare, in denen mindestens die Hälfte der Gewichte bitgleich ist, bleiben 50,004\,\%. Was wie eine Eigenschaft einzelner Bits aussieht, lässt sich hier weitgehend auf Gruppen ähnlicher Zeilen zurückführen.
+
+\paragraph{Fragestellung.} Wie lässt sich diese Struktur nutzen, wenn jedes Bit der Eingabe erhalten bleiben muss? Wir untersuchen zwei Ansätze am selben Checkpoint. Der erste verfeinert die Wahrscheinlichkeiten einzelner Mantissenbits. Der zweite stellt eine Zeile durch eine Vorlage und die exakten Abweichungen davon dar. Den Speicheraufwand für die Auswahl der Zeilen und die Vorlagen rechnen wir vollständig an.
+
+\paragraph{Ergebnisse.} Innerhalb von QPR9 sparen die zusätzlichen Nachbarbits 2.155 Byte. Mit den Zeilenvorlagen spart QPR11 gegenüber QPR9 weitere 1.994.440 Byte. Diese Größenordnung bestimmt, wo sich eine vertiefte Untersuchung lohnt. Die Messung betrifft die Archivierung. Ein Geschwindigkeitsvorteil bei der Inferenz lässt sich daraus nicht ableiten.
+\section{Forschungsstand und Datenbasis}
+ZipNN \cite{r1} nutzt die ungleichmäßige Verteilung von Exponenten für die Modellkompression. DFloat11 \cite{r2} zerlegt die Decodierung variabler Huffman-Codes in kleine Tabellenzugriffe. ZipServ \cite{r3} ordnet die Codes als Bitmasken an und integriert die Rekonstruktion in die Matrixmultiplikation. Diese Arbeiten zeigen, warum Archivgröße und Laufzeit getrennt gemessen werden müssen.
+
+Konzeptionell näher liegt Ingot \cite{r4}. Das Verfahren nutzt bereits bekannte Zeilen und Tensoren für Vorhersagen. Der Autor berichtet 10,3820 Bit je Gewicht für Qwen2.5-32B-Instruct. Ein direkter Vergleich der Coder erfordert denselben Checkpoint und dieselbe Zählweise. Die vorliegende Studie vergleicht daher nur Varianten der eigenen Implementierung auf identischen Eingaben.
+
+\subsection{Was zählt als Gewicht?}
+Grundlage sind drei lokale BF16-Shards der Qwen3-Familie \cite{r5}. Der Dateisatz enthält 751.632.384 gespeicherte Werte. Die Ausgabematrix lm\_head und die Eingabematrix embed\_tokens enthalten jeweils 151.936 $\times$ 1.024 bitgleiche Wörter. Wir zählen die gemeinsame Matrix einmal und stellen beide Kopien wieder her. Die Dateihashes in Anhang A legen den untersuchten Stand fest.
+
+\begin{table}[!htb]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}\toprule
+Bestandteil & Anzahl Gewichte & Behandlung\\
+\midrule
+196 Projektionsmatrizen & 440.401.920 & rANS und Ausnahmen\\
+Embedding-Matrix & 155.582.464 & rANS und Vorlagen\\
+113 Normvektoren & 65.536 & gemeinsamer Zlib-Block\\
+Gesamt N & 596.049.920 & einmal gezählt\\
+\bottomrule\end{tabular*}
+\caption{\small Die 310 einmal gezählten Tensoren bilden den Nenner aller Raten. Die Rohdateien enthalten zusätzlich die zweite Kopie der Matrix und die Safetensors-Header.}
+\end{table}
+\subsection{Messgrößen}
+\begin{equation}R=\frac{8B}{N},\qquad S=1-\frac{B}{2N},\qquad G=1-\frac{B}{B_{\mathrm{Referenz}}}\end{equation}
+B bezeichnet alle Archivbytes einschließlich Tabellen, Vorlagen und Dateiköpfen. R misst Bit pro Gewicht. S vergleicht mit 1.192.099.840 Byte BF16-Nutzlast. G misst den zusätzlichen Gewinn gegenüber einem bereits komprimierten Archiv. Der Decoder und die aus seinem Programmcode berechneten Tabellen zählen zum Laufzeitsystem.
+
+\section{Vorhersage aus rekonstruierten Zeilen}
+Der Encoder ordnet die Projektionsmatrizen so an, dass jede Zeile 1.024 Werte enthält. Dazu transponiert er die Ausgabeprojektionen der Attention und die abwärts gerichteten MLP-Projektionen. Zusammen mit 19 Embedding-Blöcken entstehen 215 Pakete. Die gespeicherten Zeilenpermutationen lassen sich nach der Decodierung umkehren.
+
+\subsection{Referenzen und Skalierung}
+Der Encoder wählt pro Zeile bis zu 16 bereits verfügbare Referenzzeilen. Sie können auch aus einer früheren Matrix stammen. QPR8 speichert ihre Verweise als Ränge in rekonstruierbaren Kandidatenlisten. Der Decoder liest die Auswahl aus dem Archiv. Er muss die Ähnlichkeitssuche des Encoders nicht wiederholen.
+
+Für Spalte j beschreibt $c_j$ die gespeicherte Spaltenskalierung, für Zeile i bezeichnet $s_i$ die Zeilenskalierung. Beide sind logarithmisch in Sechzehntelschritten angegeben. Die Merkmale z entstehen aus den skalierten Referenzwerten u. Jede Referenz wird auf eine mittlere quadratische Größe nahe eins normiert.
+
+\begin{equation}u_{kj}=w_{r_k,j}\,2^{-c_j/16},\qquad z_{kj}=u_{kj}\sqrt{\frac{1024}{\sum_l u_{kl}^2+10^{-30}}}\end{equation}
+\begin{equation}y_j=w_{ij}\,2^{-(s_i+c_j)/16},\qquad \widehat y_j=a_{ij}+\beta^{T}z_j\end{equation}
+Der optionale Term a ist eine im Paket beschriebene Korrektur aus gewichteten äußeren Produkten. Ohne Korrektur ist a gleich null. Ohne Referenzen entfällt das Skalarprodukt. Der Zielwert y wird erst nach der Decodierung zur Anpassung verwendet.
+
+\subsection{Rekursive kleinste Quadrate}
+\begin{equation}v=Pz_j,\quad D=1+z_j^Tv,\quad K=v/D\end{equation}
+\begin{equation}\beta\leftarrow\beta+K(y_j-\widehat y_j),\qquad P\leftarrow P-Kv^T\end{equation}
+P steuert die Anpassungsstärke. Zu Zeilenbeginn ist P diagonal. Im Nullstart setzt der Codec $\beta$ auf null und die Diagonale auf 0,25 für die erste und 0,07 für weitere Referenzen. Im zweiten Modus beginnen die Koeffizienten mit gespeicherten Vorzeichen und Beträgen von 0,275 bzw. 0,193. Die Diagonale beginnt dann bei 0,0225 bzw. 0,0036.
+
+Die Formeln geben die mathematische Operation wieder. Die Reihenfolge und Genauigkeit der Gleitkommaoperationen des Referenzprogramms sind für einen kompatiblen Decoder relevant.
+
+\section{Vom Schätzwert zum Codeintervall}
+Eine Vorhersage von null kann auch für ein negatives Gewicht korrekt decodiert werden. Entscheidend ist, dass beide Seiten jedem möglichen Symbol dasselbe Intervall zuweisen. Die Prognose beeinflusst die Intervallbreite und damit die Zahl der nötigen Bits.
+
+\subsection{Verteilung über BF16-Wörter}
+Der Faktor D aus Gleichung 4 vergrößert bei unsicherer Vorhersage die angenommene Streuung. Für D über 1,02189 setzt der Codec $\Delta q$ auf den gerundeten Wert von 8 $\log_2$ D, höchstens 80. Sonst ist $\Delta q$ null. Der Skalenindex q ist die Summe aus $s_i$, $c_j$ und $\Delta q$, begrenzt auf maximal 255. Der Mittelwert wird um den Faktor $2^{-1/16}$ je Schritt $\Delta q$ zurückskaliert und auf ein Raster mit Schrittweite 1/16 im Bereich von $-$8 bis 8 gerundet.
+
+Eine von sieben Verteilungsformen beschreibt zentrale Werte und Ausreißer. Mit der Verteilungsfunktion $\Phi$ der Standardnormalverteilung gilt für den standardisierten Abstand t und die Breiten $\sigma_1$, $\sigma_2$
+
+\begin{equation}F(t)=(1-\lambda)\Phi(t/\sigma_1)+\lambda\Phi(t/\sigma_2).\end{equation}
+Die Differenz von F an den beiden Rundungsgrenzen eines BF16-Werts liefert seine Modellmasse. Für reine Gauß-Formen gilt $\lambda$ = 0. Die Implementierung tabelliert 4.096 Betragswörter je Vorzeichen und ein Ausnahmesymbol. Außerhalb des Fensters folgt auf die Ausnahme das vollständige 16-Bit-Wort mit reversibler Vorzeichenanpassung.
+
+\subsection{Sieben Entscheidungen für die Mantisse}
+QPR9 behält das Intervall für Vorzeichen und Exponent bei. Für jedes Mantissenbit, beginnend beim höchstwertigen, ist p der bisherige Anteil des linken Teilintervalls. Vier Tabellenwerte $\theta$ passen diesen Anteil an.
+
+\begin{equation}p'=p+p(1-p)\,\frac{\theta_1+\theta_2+\theta_3+\theta_4}{32768}\end{equation}
+Die Tabellen berücksichtigen Matrixrolle und relative Exponentenklasse, Nachbarbits, absoluten Exponenten und das bisherige Mantissenpräfix. Der Decoder rundet die Grenze auf eine ganze Position und reserviert für jedes verbleibende Wort mindestens eine Position. Die sieben Schritte bestimmen gemeinsam ein Symbolintervall für rANS.
+
+Die 2.101 ganzzahligen Koeffizienten enthalten 613 Werte ungleich null. Der komprimierte Zusatzheader einschließlich Länge belegt 1.371 Byte.
+
+\section{Warum rANS verlustfrei decodiert}
+Range Asymmetric Numeral Systems (rANS) \cite{r6} speichern Information in einem ganzzahligen Zustand. Jedes Symbol s erhält den Anfang $C_s$ und die positive Breite $f_s$ seines Intervalls. Alle Intervalle zerlegen den Bereich von 0 bis M $-$ 1 lückenlos. QPR11 verwendet M = $2^{24}$.
+
+\begin{equation}S'=\left\lfloor S/f_s\right\rfloor M+C_s+(S\;\mathrm{mod}\; f_s)\end{equation}
+\begin{equation}x=S'\;\mathrm{mod}\; M,\qquad C_s\leq x<C_s+f_s\end{equation}
+\begin{equation}S=f_s\left\lfloor S'/M\right\rfloor+x-C_s\end{equation}
+Warum funktioniert die Umkehrung? Schreiben wir S als q $\cdot$ $f_s$ + r. Weil r kleiner als $f_s$ ist, liegt $C_s$ + r im Intervall des richtigen Symbols. Die Division von $S'$ durch M liefert q. Der Rest abzüglich $C_s$ liefert r. Damit erhält der Decoder sowohl das Symbol als auch den alten Zustand zurück.
+
+\subsection{Ein Beispiel mit 16 Intervallpositionen}
+\begin{lstlisting}[caption={Ein rANS-Schritt ohne Renormierung.}]
+def einpacken(zustand, start, breite, M):
+    q, rest = divmod(zustand, breite)
+    return q * M + start + rest
+
+def auspacken(zustand, start, breite, M):
+    q, position = divmod(zustand, M)
+    assert start <= position < start + breite
+    return q * breite + position - start
+
+code = einpacken(23, 5, 4, 16)
+assert code == 88
+assert auspacken(code, 5, 4, 16) == 23
+\end{lstlisting}
+\noindent\smallskip Die Funktionen sind ausführbar. Das Beispiel nimmt ein bekanntes Intervall an. Im echten Decoder bestimmen die Gleichungen 6 und 7 die Grenzen für die Suche nach s.
+
+Im Beispiel gilt 23 = 5 $\cdot$ 4 + 3. Der neue Zustand ist 5 $\cdot$ 16 + 5 + 3 = 88. Seine Position 8 gehört zum halboffenen Intervall [5, 9). Der Rückweg ergibt 5 $\cdot$ 4 + 8 $-$ 5 = 23. Ein falsches Intervall würde bereits die erste Prüfung verletzen.
+
+\subsection{Endliche Zustände und Reihenfolge}
+Das Beispiel lässt die Renormierung weg. Der Codec lagert vor dem Einpacken bei S $\geq$ $f_s$ $\cdot$ $2^{39}$ die unteren 32 Bits aus. Beim Decodieren liest er unterhalb von $2^{31}$ ein Wort nach. Er berechnet die Intervalle jeder Zeile vorwärts und packt sie rückwärts ein. So stehen dem vorwärts laufenden Decoder immer die schon rekonstruierten Werte zur Verfügung. Am Paketende prüft er, ob der Startzustand $2^{31}$ und das Ende des Datenstroms erreicht sind.
+
+\section{Gemeinsame Vorlagen für Embeddings}
+Die entscheidende Beobachtung entstand beim Vergleich benachbarter Zeilen. Im letzten Embedding-Block stimmte das niedrigste Mantissenbit in 53,5904\,\% der Vergleiche überein. Nach Ausschluss von 390 der 4.479 Zeilenpaare mit mindestens 512 identischen Wörtern sank die Quote auf 50,0036\,\%. Diese nachträgliche Diagnose motivierte einen Test auf Zeilenebene.
+
+\subsection{Auswahl und Seiteninformation}
+Zwei nach Sichtung der Daten ausgewählte Zeilen dienen als Vorlagen $T_0$ und $T_1$. Ihre nullbasierten Indizes lauten 138.380 und 151.680. Für jedes rohe BF16-Wort B zählt die Indikatorfunktion eine exakte Übereinstimmung. Bei Gleichstand gewinnt Vorlage 0.
+
+\begin{equation}m_{ik}=\sum_{j=0}^{1023}\mathbf{1}[B_{ij}=T_{kj}],\quad k_i=\arg\max_k m_{ik}\end{equation}
+Eine Zeile wird separat codiert, wenn ihr bester Treffer mindestens 512 gleiche Wörter hat. 1.946 Zeilen verwenden die erste, 256 die zweite Vorlage. Das Archiv enthält die Vorlagen selbst, die Zielindizes und die Vorlagenwahl. Der Decoder setzt diese Zeilen in der gespeicherten Reihenfolge ein und überspringt ihre rANS-Symbole.
+
+\subsection{Exakte Differenzen der Rohwörter}
+\begin{equation}d=((B-T+32768)\;\mathrm{mod}\; 65536)-32768,\quad B=(T+d)\;\mathrm{mod}\; 65536\end{equation}
+ZigZag ordnet 0, $-$1, +1, $-$2 und +2 den Codes 0, 1, 2, 3 und 4 zu. Die Operation ist für alle 65.536 Muster definiert, auch über die Wortgrenze hinweg. Der Abstand der Muster ist keine einheitliche Distanz auf der reellen Zahlengeraden.
+
+\begin{lstlisting}[caption={Differenzen auf 16-Bit-Wörtern und ihre Umkehrung.}]
+def differenz(wort, vorlage):
+    # In das vorzeichenbehaftete 16-Bit-Intervall abbilden.
+    d = (wort - vorlage + 32768) % 65536 - 32768
+    return 2 * d if d >= 0 else -2 * d - 1
+
+def wiederherstellen(code, vorlage):
+    betrag = code // 2
+    d = betrag if code % 2 == 0 else -betrag - 1
+    return (vorlage + d) % 65536
+
+assert differenz(0x3BE1, 0x3BE0) == 2
+assert wiederherstellen(2, 0x3BE0) == 0x3BE1
+\end{lstlisting}
+\noindent\smallskip In Zeile 123.806, Spalte 11 wird aus Vorlage 0x3BE0 mit Code 2 das Original 0x3BE1. Die nullbasierte Adressierung entspricht dem Referenzcode. Der Test im Anhang prüft alle 65.536 Zielwörter gegen vier Vorlagen.
+
+\section{Experiment und Kontrollvarianten}
+Alle Varianten verwenden denselben Checkpoint und dieselbe Zählweise. Die Hauptmessung ist die Länge des geschriebenen Archivs. Jedes Archiv enthält die Daten, die der zugehörige Decoder für dieses Modell benötigt. Die Experimente verwenden CPU-Code in Python und C++. Es fand keine Messung der Inferenzleistung statt.
+
+\subsection{Was unterscheidet die Varianten?}
+\begin{table}[!htb]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrr@{}}\toprule
+Variante & Ausgangspunkt & Zusätzlicher Mechanismus\\
+\midrule
+QPR8 & QPR6 & Rangcodierte Referenzindizes\\
+QPR9 ohne Nachbarn & QPR8 & Mantissentabellen ohne Bitnachbarn\\
+QPR9 & QPR8 & Alle vier Mantissenkontexte\\
+QPR10 & QPR9 & Verweise auf 439 exakte Duplikate\\
+QPR11 & QPR9 & Zwei Vorlagen mit Restwerten\\
+\bottomrule\end{tabular*}
+\caption{\small QPR10 und QPR11 sind alternative Erweiterungen von QPR9. Ihre Einsparungen dürfen nicht addiert werden. QPR10 vergleicht ganze Zeilen auch über Blockgrenzen hinweg.}
+\end{table}
+\subsection{Anpassung und Kontrolle}
+Für die neuen Mantissentabellen bleibt jede vierte Zeile in der Codierreihenfolge unberücksichtigt. Aus den übrigen Zeilen sammelt der Encoder je Merkmal den Fehler r als Summe aus beobachtetem Nullbit-Indikator minus p sowie die Information H als Summe von p(1 $-$ p). Er zentriert die Nachbarmerkmale innerhalb von Achtergruppen. Der Beitrag wird erst aktiv, wenn der Betrag von r größer als 2,8 $\sqrt H$ ist.
+
+Der Encoder skaliert r/(H + 10.000) je Merkmalsfamilie mit 0,60, 1,00, 0,32 oder 0,20. Er begrenzt das Ergebnis auf $\pm$0,15 und rundet nach Multiplikation mit 32.768. Diese heuristischen Parameter sind Teil der Implementierung. Die Kontrollzeilen isolieren nur die Anpassung der neuen Tabellen. Der übrige Codec und die Vorlagenauswahl nutzen den gesamten Checkpoint.
+
+\subsection{Prüfung der Rekonstruktion}
+Die archivierten Läufe \cite{r7} prüften QPR9, QPR10 und QPR11 mit SHA-256 und direktem Bytevergleich aller drei Dateien. Für die Kontrollvariante liegen SHA-256-Vergleiche vor. Für diesen Bericht wurden die Eingabehashes, die Vorlagenauswahl, die vier Layouts sowie die Bytebilanz erneut geprüft. Die vollständige Kette ab QPR4 wurde für den Bericht nicht erneut durchlaufen.
+
+\section{Messergebnisse}
+\begin{table}[!htb]\centering\small\renewcommand{\arraystretch}{1.1}\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}\toprule
+Verfahren & Archivbytes & Bit/Gewicht & Gewinn zu QPR8\\
+\midrule
+BF16-Nutzlast & 1.192.099.840 & 16,000000 & –\\
+QPR8 & 769.332.832 & 10,325750 & 0\\
+QPR9 ohne Nachbarn & 769.321.990 & 10,325605 & 10.842\\
+QPR9 & 769.319.835 & 10,325576 & 12.997\\
+QPR10 & 768.844.360 & 10,319194 & 488.472\\
+QPR11 & 767.325.395 & 10,298807 & 2.007.437\\
+\bottomrule\end{tabular*}
+\caption{\small Positive Differenzen in Byte. Die erste Zeile ist eine rechnerische Referenz ohne Container. Alle QPR-Größen sind gemessene Dateien einschließlich Metadaten \cite{r7}.}
+\end{table}
+\subsection{Welcher Schritt spart die meisten Bytes?}
+Die zusätzlichen Nachbarbits sparen gegenüber QPR9 ohne Nachbarn netto 2.155 Byte. Vor Tabellenkosten entfallen auf die 196 Projektionen zusammen nur 8 Byte Gewinn. In den ersten 15 Embedding-Blöcken gehen 1.716 Byte verloren. Die letzten vier gewinnen 3.980 Byte. Die Mehrkosten der Tabelle von 117 Byte erklären die Differenz zur Nettozahl.
+
+QPR11 entfernt 2.368.240 Byte aus dem QPR9-Datenstrom. Das kleinste Vorlagenlayout belegt 373.796 Byte zuzüglich vier Byte Längenfeld. Damit bleiben 1.994.440 Byte Gewinn gegenüber QPR9. QPR10 spart gegenüber demselben Ausgangspunkt 475.475 Byte.
+
+\subsection{Einfluss der Speicherreihenfolge}
+\begin{figure}[!htb]\centering\small\begin{tabular}{@{}llr@{}}
+Zeilenweise & \textcolor{black!68}{\rule{204.53pt}{6pt}} & 418.792\\
+Spaltenweise & \textcolor{black!68}{\rule{195.76pt}{6pt}} & 400.836\\
+Zeilen, Bytes getrennt & \textcolor{black!68}{\rule{205.93pt}{6pt}} & 421.676\\
+Spalten, Bytes getrennt & \textcolor{black!68}{\rule{182.55pt}{6pt}} & 373.796\\
+\end{tabular}
+\caption{\small Größe des LZMA-komprimierten Zusatzblocks in Byte, ohne Längenfeld. Alle Balken beginnen bei null. Die Trennung von höherem und niedrigerem Byte hilft hier nur in Kombination mit der spaltenweisen Reihenfolge.}
+\end{figure}
+Von 2.254.848 Wörtern weichen 601.500 von ihrer Vorlage ab, davon 339.496 um genau einen Codeschritt. 174 Zeilen gleichen einer Vorlage vollständig. QPR10 sucht Duplikate unter allen früheren Zeilen.
+
+\section{Sensitivität und Übertragbarkeit}
+\subsection{Wie empfindlich ist die Auswahl?}
+Wir haben mit denselben zwei Vorlagen erneut alle 151.936 Zeilen geprüft. Die Anzahl der ausgewählten Zeilen fällt besonders zwischen 640 und 768 geforderten Treffern. Eine niedrigere Grenze von 256 nimmt dagegen nur elf zusätzliche Zeilen auf.
+
+\begin{figure}[!htb]\centering\small\begin{tabular}{@{}llr@{}}
+256 Treffer & \textcolor{black!68}{\rule{206.55pt}{6pt}} & 2.213\\
+512 Treffer $\cdot$ QPR11 & \textcolor{black!68}{\rule{205.52pt}{6pt}} & 2.202\\
+640 Treffer & \textcolor{black!68}{\rule{162.4pt}{6pt}} & 1.740\\
+768 Treffer & \textcolor{black!68}{\rule{57.4pt}{6pt}} & 615\\
+896 Treffer & \textcolor{black!68}{\rule{43.49pt}{6pt}} & 466\\
+1.024 Treffer & \textcolor{black!68}{\rule{16.24pt}{6pt}} & 174\\
+\end{tabular}
+\caption{\small Zahl der ausgewählten Zeilen bei variabler Mindestübereinstimmung. Neu berechnet für diesen Bericht. Für die Alternativen wurde keine Archivgröße gemessen. Die Wahl von 512 ist daher kein nachgewiesenes Optimum.}
+\end{figure}
+Von 2.202 ausgewählten Zeilen liegen 2.183 in den letzten vier Blöcken. Die Konzentration spricht für eine Besonderheit dieses Checkpoints. Welche Rolle Tokenbelegung oder Training dabei spielen, lässt sich aus den Gewichten allein nicht ableiten. Ein aussagekräftiger Folgetest würde die Vorlagensuche vorab festlegen und auf unveränderten Checkpoints mehrerer Modellfamilien auswerten.
+
+\subsection{Grenzen der Aussagekraft}
+Das Experiment erfasst alle Wörter eines festen Dateisatzes. Für dessen Archivgröße gibt es keinen Stichprobenfehler. Für andere Modelle fehlt dagegen eine unabhängige Stichprobe. Auch die Schwellen und die Auswahl des kleinsten von vier Layouts wurden am Prüfmodell bestimmt. Die benötigten Daten sind im Archiv enthalten. Die Modellauswahl bleibt explorativ.
+
+Die Korrektheit hängt von identischen ganzzahligen Intervallgrenzen ab. Die Berechnung verwendet Gleitkommafunktionen wie erfc, exp2 und log2. Abweichende Rundung kann den rANS-Zustand verändern. Die Tests bestätigen den vorliegenden CPU-Lauf. Plattformübergreifende Bitgleichheit wäre mit weiteren Compilern und Prozessoren zu prüfen.
+
+\section{Was ist der Speichergewinn wert?}
+Für eine Verteilplattform zählt die Differenz zur besten bereits verfügbaren Alternative. Für eine Inferenz-Engine zählen zusätzlich Ladezeit, Arbeitsspeicher, Bandbreite und Durchsatz. Eine Verbesserung der Archivrate allein beantwortet keine dieser Laufzeitfragen.
+
+\subsection{Ein einfaches Kostenmodell}
+Seien $\Delta B$ die je Auslieferung gesparten Byte, c der Preis pro dezimalem GB, n die Anzahl der Auslieferungen, d deren jeweilige Mehrkosten für die Decodierung und F der einmalige Zusatzaufwand. Bei unveränderten übrigen Kosten ergibt sich der Nettoeffekt
+
+\begin{equation}V=n\left(\frac{\Delta B}{10^9}c-d\right)-F.\end{equation}
+Bei 100.000 vollständigen Übertragungen spart QPR11 gegenüber QPR8 rund 200,74 GB. Bei einem rein illustrativen Preis von 0,05 Euro pro GB wären das 10,04 Euro vor Rechen- und Entwicklungskosten. Bei 1 Gbit/s beträgt die ideale Zeitersparnis je Transfer rund 16,1 ms. Diese Rechnung setzt eine ausgelastete Leitung ohne Caching voraus. Sie ist keine gemessene End-to-End-Beschleunigung.
+
+\subsection{Kosten der Rekonstruktion}
+In near.cpp reserviert der Referenzdecoder 7 $\times$ 16 $\times$ 129 Tabellen. Jede enthält 8.194 Einträge zu vier Byte und 4.096 Einträge zu zwei Byte. Das ergibt rund 564,5 MiB allein für die vorberechneten Wahrscheinlichkeiten und Suchhilfen. Dieser Speicher fällt bereits bei der gemeinsamen Basis an. Er ist weder der Mehrbedarf der Vorlagen noch der gesamte Prozessspeicher.
+
+Hinzu kommen die Zeilenabhängigkeiten und bis zu 16 $\times$ 16 Einträge für die RLS-Aktualisierung. Der Decoder verarbeitet Spalten innerhalb einer Zeile in festgelegter Reihenfolge. Wie viel Parallelität über Pakete erreichbar ist, wurde ebenso wenig gemessen wie GPU-Durchsatz, Energiebedarf oder Kosten pro Token.
+
+\section{Schlussfolgerung}
+Für das Projekt rechtfertigt die zusätzliche Einsparung von 0,261\,\% gegenüber QPR8 derzeit keine kommerzielle Entwicklung des vollständigen Codecs. Als eigenständiges Forschungsergebnis bleibt die Trennung von häufigen Zeilenmustern und exakten Abweichungen interessant. Ein wirtschaftlich sinnvoller Folgetest wäre, nur diesen Baustein mit einem einfachen, schnellen Basiscoder zu kombinieren und die gesamte Ladezeit zu messen.
+
+\clearpage
+\begin{thebibliography}{9}\small
+\bibitem{r1} M. Hershcovitch et al. (2024). ZipNN: Lossless Compression for AI Models. \url{https://arxiv.org/abs/2411.05239}
+\bibitem{r2} T. Zhang et al. (2025). 70\% Size, 100\% Accuracy: Lossless LLM Compression for Efficient GPU Inference via Dynamic-Length Float (DFloat11). \url{https://arxiv.org/abs/2504.11651}
+\bibitem{r3} R. Fan et al. (2026). ZipServ: Fast and Memory-Efficient LLM Inference with Hardware-Aware Lossless Compression. \url{https://arxiv.org/abs/2603.17435}
+\bibitem{r4} D. Herrera, TeamIDE (2026). What Is Left in Trained LLM Weights? Ingot, technischer Bericht. \url{https://teamide.dev/research/papers/ingot.pdf}
+\bibitem{r5} A. Yang et al. (2025). Qwen3 Technical Report. Modellfamilie und Architektur. \url{https://arxiv.org/abs/2505.09388}
+\bibitem{r6} J. Duda (2013). Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding. \url{https://arxiv.org/abs/1311.2540}
+\bibitem{r7} Local LLM Komprimierung (2026). \emph{QPR8 bis QPR11}. Projektinterne Primärdaten und Referenzimplementierung. Insbesondere \texttt{results.csv}, \texttt{contexts.csv}, \texttt{detail.csv}, \texttt{near.log}, \texttt{near.txt} und \texttt{verified.txt}.
+\end{thebibliography}
+\appendix
+\section{Implementierung und Reproduktion}
+\subsection{Ein BF16-Wort sichtbar machen}
+Für die Anzeige rücken die 16 Bits in die obere Hälfte eines Float32-Worts. Die unteren Bits sind null. Der Codec selbst rekonstruiert das Rohwort.
+
+\begin{lstlisting}[caption={Ein BF16-Wort als Float32 lesen.}]
+def bf16_lesen(wort):
+    # BF16 belegt die oberen 16 Bits eines IEEE-Float32.
+    vier_bytes = (wort << 16).to_bytes(4, "big")
+    return struct.unpack(">f", vier_bytes)[0]
+
+assert bf16_lesen(0x3BE0) == 0.0068359375
+assert bf16_lesen(0x3BE1) == 0.006866455078125
+\end{lstlisting}
+\noindent\smallskip Ein Schritt im Rohwort verändert das konkrete Beispiel um 0,000030517578125. Dieser Abstand hängt vom Exponenten ab.
+
+\subsection{Quellcode und Messdaten zu Referenz [7]}
+Das Archiv \texttt{QPR11\_Quellen.zip} ist in diese PDF eingebettet. Es enthält das LaTeX-Manuskript, die vier ausführbaren Beispiele, den Quellcode des Codecs und die Messprotokolle. Die Modellgewichte sind separat erhältlich.
+
+\paragraph{Zugriff.} Öffnen Sie in einem PDF-Programm den Bereich \emph{Anhänge} (Büroklammer) und speichern Sie die ZIP-Datei. Falls die Browseransicht keine Anhänge zeigt, laden Sie die PDF herunter und öffnen Sie sie in einem lokalen PDF-Programm. Nach dem Entpacken beschreibt \texttt{README.md} die einzelnen Schritte.
+
+\newpage
+\subsection{Eine Referenz statt einer Matrix}
+Für eine Referenz werden $\beta$, P und z zu einzelnen Zahlen. Der folgende Schritt erhält den Zielwert erst nach dessen Decodierung. Die erste Vorhersage ist null. Bei einem zweiten Merkmal z = 2 ergäbe sich bereits die Prognose 0,5.
+
+\begin{lstlisting}[caption={Ein skalarer Schritt der rekursiven Anpassung.}]
+def lernen(beta, P, z, ziel, korrektur=0.0):
+    # Eine Referenz. P beschreibt die verbleibende Unsicherheit.
+    prognose = korrektur + beta * z
+    faktor = P * z / (1 + P * z * z)
+    beta_neu = beta + faktor * (ziel - prognose)
+    P_neu = P - faktor * P * z
+    return prognose, beta_neu, P_neu
+
+vorher, beta, P = lernen(0.0, 0.25, 2.0, 1.0)
+assert (vorher, beta, P) == (0.0, 0.25, 0.125)
+\end{lstlisting}
+\noindent\smallskip Skalarer Spezialfall der Gleichungen 4 und 5. Die ausführbare Datei beispiele.py enthält alle vier Listings sowie Tests der Umkehrfunktionen.
+
+\subsection{Nachweis des verwendeten Checkpoints}
+SHA-256 der drei Eingaben und des QPR11-Archivs in hexadezimaler Darstellung.
+
+\noindent{\small\texttt{03   1c1cfd9f5c44586fee4c1b50f52eba74e6dbfe171df7f3c781fa9e0670a2ef3c}}\par
+\noindent{\small\texttt{02   c434db49d16e9b84ac24ee7ca9cc97d9c0b122e45d323e5c10501fe68ec8089c}}\par
+\noindent{\small\texttt{01   cb207daaee35738a044c6d01c51b8297e9427efe77b7dfe48a4d5ccba12ea339}}\par
+\noindent{\small\texttt{11   7dfbfd74336e5d3a538c24e020e4af8bf29ab21a484577bbe5a24e91f8661226}}\par
+03, 02, 01 = Safetensors-Dateien. 11 = model.qpr11. Gewichte sind separat bereitzustellen.
+
+\section{Reproduktionsanleitung}
+Das eingebettete Archiv enthält die Originalimplementierung mit Messprotokollen im Verzeichnis data. Der Schnelltest benötigt Python 3.11 oder neuer und NumPy. Er prüft die drei SHA-256-Werte, die geteilte Matrix, die ausgewählten Zeilen und die Bilanz aus near.log. Für die vollständige Reproduktion unter Linux werden zusätzlich g++ mit C++20, Bash und die in data/README.md beschriebenen Werkzeuge benötigt.
+
+\noindent{\small\texttt{python beispiele.py}}\par
+\noindent{\small\texttt{python pruefung.py /pfad/zu/project\_sources}}\par
+Für den vollständigen Lauf in einer frischen Kopie unter data den Ordner project\_sources mit den drei Originaldateien gemäß README.md anlegen. Dort bash reproduce.sh ausführen. Der Schnelltest allein validiert den rANS-Datenstrom nicht. Die im Text genannten Bytevergleiche stammen aus den protokollierten vollständigen Läufen.
+
+\paragraph{Hinweis.} Dieser technische Bericht wurde mit KI-Unterstützung aus den Projektunterlagen erstellt. Eine externe Begutachtung oder unabhängige Replikation liegt nicht vor.
+\end{document}

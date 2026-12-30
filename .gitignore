@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+*.so
+*.safetensors
+*.gguf
+*.qpr*
+*.qps*
+*.qpc*
+project_sources/
+runs/
+*.partial

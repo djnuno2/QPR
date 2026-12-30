@@ -1,0 +1,14 @@
+Coefficient bytes raw, XZ metadata before and after 1498375 3994384 2898632
+total refs 1498375 extra payload 726540 686012 sign bytes 187387
+zero 769519778 10.328259458536627 369211
+sign 769666637 10.330230555185713 222352
+embed refs 599723 extra payload 299816 399564 sign bytes 74971
+mlp refs 577911 extra payload 276112 147728 sign bytes 72275
+self_attn refs 320741 extra payload 150612 138720 sign bytes 40141
+gate_proj refs 252528 extra payload 114796 57196 sign bytes 31578
+up_proj refs 117610 extra payload 58492 30668 sign bytes 14715
+down_proj refs 207773 extra payload 102824 59864 sign bytes 25982
+k_proj refs 64061 extra payload 27384 18096 sign bytes 8021
+q_proj refs 149190 extra payload 65536 67652 sign bytes 18659
+o_proj refs 83248 extra payload 45776 47020 sign bytes 10418
+v_proj refs 24242 extra payload 11916 5952 sign bytes 3043

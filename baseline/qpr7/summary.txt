@@ -1,0 +1,26 @@
+total 64 215 rows 582016 Q6 refs 1498375 automatic 475049 hits 105408 extra payload 13790600 prefix 49849452
+archive 780617222 10.477205962883108 delta 11167500 signs 106789
+total 128 215 rows 582016 Q6 refs 1498375 automatic 479642 hits 183591 extra payload 12032120 prefix 99296592
+archive 778858742 10.453604181341053 delta 9409020 signs 106789
+proj 64 196 rows 430080 Q6 refs 898652 automatic 323144 hits 58454 extra payload 6320700 prefix 36516908
+proj 128 196 rows 430080 Q6 refs 898652 automatic 327719 hits 104354 extra payload 5717616 prefix 72868648
+embed 64 19 rows 151936 Q6 refs 599723 automatic 151905 hits 46954 extra payload 7469900 prefix 13332544
+embed 128 19 rows 151936 Q6 refs 599723 automatic 151923 hits 79237 extra payload 6314504 prefix 26427944
+mlp 64 84 rows 258048 Q6 refs 577911 automatic 211297 hits 25433 extra payload 3959196 prefix 21821296
+mlp 128 84 rows 258048 Q6 refs 577911 automatic 212052 hits 55407 extra payload 3479864 prefix 43572684
+self_attn 64 112 rows 172032 Q6 refs 320741 automatic 111847 hits 33021 extra payload 2361504 prefix 14695612
+self_attn 128 112 rows 172032 Q6 refs 320741 automatic 115667 hits 48947 extra payload 2237752 prefix 29295964
+gate_proj 64 28 rows 86016 Q6 refs 252528 automatic 83536 hits 11364 extra payload 1679440 prefix 7255328
+gate_proj 128 28 rows 86016 Q6 refs 252528 automatic 83215 hits 22546 extra payload 1540680 prefix 14510296
+up_proj 64 28 rows 86016 Q6 refs 117610 automatic 58276 hits 4571 extra payload 646548 prefix 7283580
+up_proj 128 28 rows 86016 Q6 refs 117610 automatic 57783 hits 8929 extra payload 610496 prefix 14523264
+down_proj 64 28 rows 86016 Q6 refs 207773 automatic 69485 hits 9498 extra payload 1633208 prefix 7282388
+down_proj 128 28 rows 86016 Q6 refs 207773 automatic 71054 hits 23932 extra payload 1328688 prefix 14539124
+k_proj 64 28 rows 28672 Q6 refs 64061 automatic 20716 hits 4672 extra payload 410864 prefix 2452864
+k_proj 128 28 rows 28672 Q6 refs 64061 automatic 21290 hits 6680 extra payload 407828 prefix 4880748
+q_proj 64 28 rows 57344 Q6 refs 149190 automatic 45674 hits 16622 extra payload 1156624 prefix 4949324
+q_proj 128 28 rows 57344 Q6 refs 149190 automatic 47272 hits 22230 extra payload 1203748 prefix 9851920
+o_proj 64 28 rows 57344 Q6 refs 83248 automatic 36123 hits 10981 extra payload 689248 prefix 4861268
+o_proj 128 28 rows 57344 Q6 refs 83248 automatic 37366 hits 18571 extra payload 525096 prefix 9713508
+v_proj 64 28 rows 28672 Q6 refs 24242 automatic 9334 hits 746 extra payload 104768 prefix 2432156
+v_proj 128 28 rows 28672 Q6 refs 24242 automatic 9739 hits 1466 extra payload 101080 prefix 4849788

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this research implementation, please cite this repository and the exact commit used."
+title: "QPR: Lossless predictive coding of BF16 language model weights"
+type: software
+authors:
+  - name: "Local LLM Komprimierung"
+    alias: "djnuno2"
+license: MIT
+version: "0.1.0"
+date-released: 2026-12-30

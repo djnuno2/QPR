@@ -1,0 +1,4 @@
+range,payload_saved_vs_QPR8,payload_saved_without_history,history_extra_bytes,history_extra_test_bits
+layers,5676,5668,8,-9.725883736415199
+embedding_first_15,-708,1008,-1716,-3337.639405822312
+embedding_last_4,9400,5420,3980,7657.338262815083

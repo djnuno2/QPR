@@ -1,0 +1,4 @@
+selected 2202 [1946  256] sizes [418792, 400836, 421676, 373796]
+exactly equal to template 174
+different weights 601500 of 2254848
+absolute differences 1..5, >5 [339496 113323  44112  22721  14470  67378]

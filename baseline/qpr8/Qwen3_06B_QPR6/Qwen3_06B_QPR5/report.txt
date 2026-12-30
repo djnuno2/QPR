@@ -1,0 +1,14 @@
+total 215 gain 162538 binary 73013 selected sparse 154 side 501246
+embed 19 gain 89801 binary 41761 selected sparse 19 side 136151
+gate_proj 28 gain 30565 binary 11896 selected sparse 28 side 35355
+up_proj 28 gain 3041 binary 784 selected sparse 17 side 11619
+down_proj 28 gain 2993 binary 1396 selected sparse 13 side 18807
+k_proj 28 gain 10337 binary 5452 selected sparse 27 side 88303
+q_proj 28 gain 21996 binary 10620 selected sparse 28 side 164612
+o_proj 28 gain 2586 binary 828 selected sparse 13 side 35346
+v_proj 28 gain 1219 binary 276 selected sparse 9 side 11053
+ranks Counter({0: 60, 1: 40, 8: 32, 4: 31, 12: 25, 2: 15, 16: 10, 24: 1, 32: 1})
+3 770051527 10.335396431225089 0
+4 769888989 10.333214895826176 162538
+6 769978514 10.334416473036352 73013
+7 769892851 10.333266730410768 158676
