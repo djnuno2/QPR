@@ -3,7 +3,7 @@
 \usepackage[T1]{fontenc}
 \usepackage{lmodern,amsmath,amssymb,booktabs,graphicx,listings,xcolor}
 \usepackage[margin=25.4mm,footskip=11mm]{geometry}
-\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,pdftitle={QPR11: Verlustfreie Kompression von BF16-Gewichten},pdfauthor={Local LLM Komprimierung}]{hyperref}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,pdftitle={QPR: Verlustfreie prädiktive Kompression von BF16-Gewichten},pdfauthor={Nuno Rumor}]{hyperref}
 \renewcommand{\abstractname}{Zusammenfassung}
 \renewcommand{\refname}{Literatur}
 \renewcommand{\figurename}{Abbildung}
@@ -13,15 +13,16 @@
 \emergencystretch=2em
 \raggedbottom
 \widowpenalty=10000 \clubpenalty=10000
-\title{\textbf{Welche Struktur bleibt in BF16-Gewichten?}\\[5pt]
-\large QPR11 und die verlustfreie Kompression von Qwen3-0.6B}
-\author{Projekt Local LLM Komprimierung\\[3pt]
-\small Technischer Forschungsbericht, Version 2.0}
-\date{\normalsize 21. Dezember 2026}
+\title{\textbf{QPR – Verlustfreie prädiktive Kompression von BF16-Gewichten}\\[5pt]
+\large Referenzcodierung, Mantissenkontexte und Zeilenvorlagen bei Qwen3-0.6B}
+\author{Nuno Rumor\\[3pt]
+\small Independent Researcher\\[3pt]
+\small Technischer Forschungsbericht, Version 3.0}
+\date{\normalsize 30. Dezember 2026\\[3pt]\small DOI: \href{https://doi.org/10.5281/zenodo.25776063}{10.5281/zenodo.25776063}}
 \begin{document}
 \maketitle
 \begin{abstract}
-\noindent Wir untersuchen, wie viel sich durch die Vorhersage einzelner Mantissenbits und durch gemeinsame Vorlagen für ähnliche Embedding-Zeilen einsparen lässt. QPR11 rekonstruiert alle drei Safetensors-Dateien von Qwen3-0.6B bytegenau. Das Archiv belegt einschließlich Metadaten 767.325.395 Byte oder \textbf{10,298807 Bit je Gewicht} bei einmaliger Zählung der geteilten Embedding-Matrix. Gegenüber der BF16-Nutzlast sinkt der Speicherbedarf um 35,63\,\%. Gegenüber der bereits komprimierten Basis QPR8 bleiben 0,261\,\% zusätzlicher Gewinn. Davon stammen 99,35\,\% aus nur 2.202 Embedding-Zeilen. Die beiden Vorlagen wurden am untersuchten Modell ausgewählt. Ob sich der Befund auf andere Modelle überträgt, ist offen.
+\noindent Wir untersuchen, wie viel sich durch die Vorhersage einzelner Mantissenbits und durch gemeinsame Vorlagen für ähnliche Embedding-Zeilen einsparen lässt. QPR11 rekonstruiert alle drei Safetensors-Dateien von Qwen3-0.6B bytegenau. Das Archiv belegt einschließlich Metadaten 767.325.395 Byte oder \textbf{10,298807 Bit je Gewicht} bei einmaliger Zählung der geteilten Embedding-Matrix. Gegenüber der BF16-Nutzlast sinkt der Speicherbedarf um 35,63\,\%. Gegenüber der bereits komprimierten Basis QPR8 bleiben 0,261\,\% zusätzlicher Gewinn. Davon stammen 99,35\,\% aus nur 2.202 Embedding-Zeilen. Die beiden Vorlagen wurden am untersuchten Modell ausgewählt. Die Übertragbarkeit der Vorlagen ist offen. Der vollständige experimentelle Quellcode, die Messprotokolle und Reproduktionsskripte sind öffentlich verfügbar \cite{r7}.
 \end{abstract}
 \section{Einleitung}
 Beim Vergleich benachbarter Zeilen im letzten Block der Embedding-Matrix fällt eine Regelmäßigkeit auf. Das niedrigste Mantissenbit stimmt in 53,59\,\% der Fälle überein. Entfernt man die Zeilenpaare, in denen mindestens die Hälfte der Gewichte bitgleich ist, bleiben 50,004\,\%. Was wie eine Eigenschaft einzelner Bits aussieht, lässt sich hier weitgehend auf Gruppen ähnlicher Zeilen zurückführen.
@@ -63,6 +64,11 @@ Für Spalte j beschreibt $c_j$ die gespeicherte Spaltenskalierung, für Zeile i 
 \begin{equation}y_j=w_{ij}\,2^{-(s_i+c_j)/16},\qquad \widehat y_j=a_{ij}+\beta^{T}z_j\end{equation}
 Der optionale Term a ist eine im Paket beschriebene Korrektur aus gewichteten äußeren Produkten. Ohne Korrektur ist a gleich null. Ohne Referenzen entfällt das Skalarprodukt. Der Zielwert y wird erst nach der Decodierung zur Anpassung verwendet.
 
+\subsection{Rangcodierung der Referenzen (QPR8)}
+QPR8 setzt auf eine dynamisch rekonstruierbare Kandidatenliste. Für jedes Paket wird ein Graph aus zuvor decodierten Referenzverweisen aufgebaut. Die erste Referenz einer Zeile ist ein direkt codierter Abstand. Bei jeder weiteren Referenz werden in Modus 22 je bereits gelesener Referenz bis zu 64 zuletzt eingetragene Nachbarn in umgekehrter Reihenfolge betrachtet. Ungültige und doppelte Kandidaten entfallen, und die Liste ist auf 255 Einträge begrenzt. Rang null signalisiert einen direkt codierten Abstand. Ein adaptiver arithmetischer Codierer speichert Ränge und Distanzen. Da der Graph aus beiden Seiten bereits bekannten Referenzen entsteht, sind keine weiteren Vorlagen erforderlich.
+
+Im Vergleich zu QPR6 sinkt das Archiv von 769.449.722 auf 769.332.832 Byte. Davon entfallen 73.265 Byte auf den zusätzlichen Gewinn gegenüber einer arithmetischen Kontrolle ohne Kandidatenliste. Die Einzelheiten und der ausführbare Decoder liegen im Repository unter \texttt{baseline/qpr8/}.
+
 \subsection{Rekursive kleinste Quadrate}
 \begin{equation}v=Pz_j,\quad D=1+z_j^Tv,\quad K=v/D\end{equation}
 \begin{equation}\beta\leftarrow\beta+K(y_j-\widehat y_j),\qquad P\leftarrow P-Kv^T\end{equation}
@@ -98,6 +104,7 @@ Range Asymmetric Numeral Systems (rANS) \cite{r6} speichern Information in einem
 Warum funktioniert die Umkehrung? Schreiben wir S als q $\cdot$ $f_s$ + r. Weil r kleiner als $f_s$ ist, liegt $C_s$ + r im Intervall des richtigen Symbols. Die Division von $S'$ durch M liefert q. Der Rest abzüglich $C_s$ liefert r. Damit erhält der Decoder sowohl das Symbol als auch den alten Zustand zurück.
 
 \subsection{Ein Beispiel mit 16 Intervallpositionen}
+\noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[caption={Ein rANS-Schritt ohne Renormierung.}]
 def einpacken(zustand, start, breite, M):
     q, rest = divmod(zustand, breite)
@@ -112,6 +119,7 @@ code = einpacken(23, 5, 4, 16)
 assert code == 88
 assert auspacken(code, 5, 4, 16) == 23
 \end{lstlisting}
+\end{minipage}\par
 \noindent\smallskip Die Funktionen sind ausführbar. Das Beispiel nimmt ein bekanntes Intervall an. Im echten Decoder bestimmen die Gleichungen 6 und 7 die Grenzen für die Suche nach s.
 
 Im Beispiel gilt 23 = 5 $\cdot$ 4 + 3. Der neue Zustand ist 5 $\cdot$ 16 + 5 + 3 = 88. Seine Position 8 gehört zum halboffenen Intervall [5, 9). Der Rückweg ergibt 5 $\cdot$ 4 + 8 $-$ 5 = 23. Ein falsches Intervall würde bereits die erste Prüfung verletzen.
@@ -132,6 +140,7 @@ Eine Zeile wird separat codiert, wenn ihr bester Treffer mindestens 512 gleiche 
 \begin{equation}d=((B-T+32768)\;\mathrm{mod}\; 65536)-32768,\quad B=(T+d)\;\mathrm{mod}\; 65536\end{equation}
 ZigZag ordnet 0, $-$1, +1, $-$2 und +2 den Codes 0, 1, 2, 3 und 4 zu. Die Operation ist für alle 65.536 Muster definiert, auch über die Wortgrenze hinweg. Der Abstand der Muster ist keine einheitliche Distanz auf der reellen Zahlengeraden.
 
+\noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[caption={Differenzen auf 16-Bit-Wörtern und ihre Umkehrung.}]
 def differenz(wort, vorlage):
     # In das vorzeichenbehaftete 16-Bit-Intervall abbilden.
@@ -146,6 +155,7 @@ def wiederherstellen(code, vorlage):
 assert differenz(0x3BE1, 0x3BE0) == 2
 assert wiederherstellen(2, 0x3BE0) == 0x3BE1
 \end{lstlisting}
+\end{minipage}\par
 \noindent\smallskip In Zeile 123.806, Spalte 11 wird aus Vorlage 0x3BE0 mit Code 2 das Original 0x3BE1. Die nullbasierte Adressierung entspricht dem Referenzcode. Der Test im Anhang prüft alle 65.536 Zielwörter gegen vier Vorlagen.
 
 \section{Experiment und Kontrollvarianten}
@@ -176,6 +186,7 @@ Die archivierten Läufe \cite{r7} prüften QPR9, QPR10 und QPR11 mit SHA-256 und
 Verfahren & Archivbytes & Bit/Gewicht & Gewinn zu QPR8\\
 \midrule
 BF16-Nutzlast & 1.192.099.840 & 16,000000 & –\\
+QPR6 & 769.449.722 & 10,327319 & $-116.890$\\
 QPR8 & 769.332.832 & 10,325750 & 0\\
 QPR9 ohne Nachbarn & 769.321.990 & 10,325605 & 10.842\\
 QPR9 & 769.319.835 & 10,325576 & 12.997\\
@@ -219,6 +230,8 @@ Von 2.202 ausgewählten Zeilen liegen 2.183 in den letzten vier Blöcken. Die Ko
 \subsection{Grenzen der Aussagekraft}
 Das Experiment erfasst alle Wörter eines festen Dateisatzes. Für dessen Archivgröße gibt es keinen Stichprobenfehler. Für andere Modelle fehlt dagegen eine unabhängige Stichprobe. Auch die Schwellen und die Auswahl des kleinsten von vier Layouts wurden am Prüfmodell bestimmt. Die benötigten Daten sind im Archiv enthalten. Die Modellauswahl bleibt explorativ.
 
+Eine ergänzende, KI-unterstützte Untersuchung auf einem modifizierten Qwen3.8-27B-Checkpoint fand in einer Stichprobe keine vergleichbaren, nahezu identischen Embedding-Zeilen. Sie umfasste keinen vollständigen Paarvergleich. Wegen der veränderten Modellgewichte wird der Lauf aus dem quantitativen Benchmark ausgeschlossen. QPR8 und QPR9 waren in dieser Portierung nicht implementiert. Ihre Effekte auf dem unveränderten 27B-Modell sind daher unbekannt. Die Referenzindexcodierung und die Mantissenkontexte setzen die in QPR11 verwendeten Zeilenvorlagen nicht voraus. Bei einer Übertragung auf andere Checkpoints sollten diese Komponenten einzeln mit vollständiger Kostenrechnung bewertet werden.
+
 Die Korrektheit hängt von identischen ganzzahligen Intervallgrenzen ab. Die Berechnung verwendet Gleitkommafunktionen wie erfc, exp2 und log2. Abweichende Rundung kann den rANS-Zustand verändern. Die Tests bestätigen den vorliegenden CPU-Lauf. Plattformübergreifende Bitgleichheit wäre mit weiteren Compilern und Prozessoren zu prüfen.
 
 \section{Was ist der Speichergewinn wert?}
@@ -238,7 +251,6 @@ Hinzu kommen die Zeilenabhängigkeiten und bis zu 16 $\times$ 16 Einträge für 
 \section{Schlussfolgerung}
 Für das Projekt rechtfertigt die zusätzliche Einsparung von 0,261\,\% gegenüber QPR8 derzeit keine kommerzielle Entwicklung des vollständigen Codecs. Als eigenständiges Forschungsergebnis bleibt die Trennung von häufigen Zeilenmustern und exakten Abweichungen interessant. Ein wirtschaftlich sinnvoller Folgetest wäre, nur diesen Baustein mit einem einfachen, schnellen Basiscoder zu kombinieren und die gesamte Ladezeit zu messen.
 
-\clearpage
 \begin{thebibliography}{9}\small
 \bibitem{r1} M. Hershcovitch et al. (2024). ZipNN: Lossless Compression for AI Models. \url{https://arxiv.org/abs/2411.05239}
 \bibitem{r2} T. Zhang et al. (2025). 70\% Size, 100\% Accuracy: Lossless LLM Compression for Efficient GPU Inference via Dynamic-Length Float (DFloat11). \url{https://arxiv.org/abs/2504.11651}
@@ -246,13 +258,14 @@ Für das Projekt rechtfertigt die zusätzliche Einsparung von 0,261\,\% gegenüb
 \bibitem{r4} D. Herrera, TeamIDE (2026). What Is Left in Trained LLM Weights? Ingot, technischer Bericht. \url{https://teamide.dev/research/papers/ingot.pdf}
 \bibitem{r5} A. Yang et al. (2025). Qwen3 Technical Report. Modellfamilie und Architektur. \url{https://arxiv.org/abs/2505.09388}
 \bibitem{r6} J. Duda (2013). Asymmetric numeral systems: entropy coding combining speed of Huffman coding with compression rate of arithmetic coding. \url{https://arxiv.org/abs/1311.2540}
-\bibitem{r7} Local LLM Komprimierung (2026). \emph{QPR8 bis QPR11}. Projektinterne Primärdaten und Referenzimplementierung. Insbesondere \texttt{results.csv}, \texttt{contexts.csv}, \texttt{detail.csv}, \texttt{near.log}, \texttt{near.txt} und \texttt{verified.txt}.
+\bibitem{r7} Nuno Rumor (2026). \emph{QPR: Lossless predictive coding of BF16 language model weights}. Referenzimplementierung, Messprotokolle und Reproduktion. MIT-Lizenz. \url{https://github.com/djnuno2/QPR}. Unveränderlicher Forschungsstand: \url{https://github.com/djnuno2/QPR/tree/e8daa851470738a1d5895dad8cc49c756486c572}.
 \end{thebibliography}
 \appendix
 \section{Implementierung und Reproduktion}
 \subsection{Ein BF16-Wort sichtbar machen}
 Für die Anzeige rücken die 16 Bits in die obere Hälfte eines Float32-Worts. Die unteren Bits sind null. Der Codec selbst rekonstruiert das Rohwort.
 
+\noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[caption={Ein BF16-Wort als Float32 lesen.}]
 def bf16_lesen(wort):
     # BF16 belegt die oberen 16 Bits eines IEEE-Float32.
@@ -262,17 +275,16 @@ def bf16_lesen(wort):
 assert bf16_lesen(0x3BE0) == 0.0068359375
 assert bf16_lesen(0x3BE1) == 0.006866455078125
 \end{lstlisting}
+\end{minipage}\par
 \noindent\smallskip Ein Schritt im Rohwort verändert das konkrete Beispiel um 0,000030517578125. Dieser Abstand hängt vom Exponenten ab.
 
-\subsection{Quellcode und Messdaten zu Referenz [7]}
-Das Archiv \texttt{QPR11\_Quellen.zip} ist in diese PDF eingebettet. Es enthält das LaTeX-Manuskript, die vier ausführbaren Beispiele, den Quellcode des Codecs und die Messprotokolle. Die Modellgewichte sind separat erhältlich.
+\subsection{Verfügbarkeit von Quellcode und Daten}
+Die vollständige Referenzimplementierung einschließlich der Vorstufen, Messprotokolle und Prüfsummen steht öffentlich unter der MIT-Lizenz zur Verfügung. \url{https://github.com/djnuno2/QPR}. Der in Referenz \cite{r7} angegebene Commit identifiziert den exakten Stand. Modellgewichte werden nicht mitgeliefert. Der README enthält die Modellrevision und Anweisungen zur Wiederherstellung des exakten Dateilayouts.
 
-\paragraph{Zugriff.} Öffnen Sie in einem PDF-Programm den Bereich \emph{Anhänge} (Büroklammer) und speichern Sie die ZIP-Datei. Falls die Browseransicht keine Anhänge zeigt, laden Sie die PDF herunter und öffnen Sie sie in einem lokalen PDF-Programm. Nach dem Entpacken beschreibt \texttt{README.md} die einzelnen Schritte.
-
-\newpage
 \subsection{Eine Referenz statt einer Matrix}
 Für eine Referenz werden $\beta$, P und z zu einzelnen Zahlen. Der folgende Schritt erhält den Zielwert erst nach dessen Decodierung. Die erste Vorhersage ist null. Bei einem zweiten Merkmal z = 2 ergäbe sich bereits die Prognose 0,5.
 
+\noindent\begin{minipage}{\linewidth}
 \begin{lstlisting}[caption={Ein skalarer Schritt der rekursiven Anpassung.}]
 def lernen(beta, P, z, ziel, korrektur=0.0):
     # Eine Referenz. P beschreibt die verbleibende Unsicherheit.
@@ -285,6 +297,7 @@ def lernen(beta, P, z, ziel, korrektur=0.0):
 vorher, beta, P = lernen(0.0, 0.25, 2.0, 1.0)
 assert (vorher, beta, P) == (0.0, 0.25, 0.125)
 \end{lstlisting}
+\end{minipage}\par
 \noindent\smallskip Skalarer Spezialfall der Gleichungen 4 und 5. Die ausführbare Datei beispiele.py enthält alle vier Listings sowie Tests der Umkehrfunktionen.
 
 \subsection{Nachweis des verwendeten Checkpoints}
@@ -297,11 +310,11 @@ SHA-256 der drei Eingaben und des QPR11-Archivs in hexadezimaler Darstellung.
 03, 02, 01 = Safetensors-Dateien. 11 = model.qpr11. Gewichte sind separat bereitzustellen.
 
 \section{Reproduktionsanleitung}
-Das eingebettete Archiv enthält die Originalimplementierung mit Messprotokollen im Verzeichnis data. Der Schnelltest benötigt Python 3.11 oder neuer und NumPy. Er prüft die drei SHA-256-Werte, die geteilte Matrix, die ausgewählten Zeilen und die Bilanz aus near.log. Für die vollständige Reproduktion unter Linux werden zusätzlich g++ mit C++20, Bash und die in data/README.md beschriebenen Werkzeuge benötigt.
+Das öffentliche Repository enthält die Originalimplementierung mit Messprotokollen im Verzeichnis \texttt{data/}. Der Schnelltest benötigt Python 3.11 oder neuer und NumPy. Er prüft die drei SHA-256-Werte, die geteilte Matrix, die ausgewählten Zeilen und die Bilanz aus near.log. Für die vollständige Reproduktion unter Linux werden zusätzlich g++ mit C++20, Bash und die in data/README.md beschriebenen Werkzeuge benötigt.
 
 \noindent{\small\texttt{python beispiele.py}}\par
 \noindent{\small\texttt{python pruefung.py /pfad/zu/project\_sources}}\par
 Für den vollständigen Lauf in einer frischen Kopie unter data den Ordner project\_sources mit den drei Originaldateien gemäß README.md anlegen. Dort bash reproduce.sh ausführen. Der Schnelltest allein validiert den rANS-Datenstrom nicht. Die im Text genannten Bytevergleiche stammen aus den protokollierten vollständigen Läufen.
 
-\paragraph{Hinweis.} Dieser technische Bericht wurde mit KI-Unterstützung aus den Projektunterlagen erstellt. Eine externe Begutachtung oder unabhängige Replikation liegt nicht vor.
+\paragraph{Hinweis.} KI-Assistenten (ChatGPT und Claude) unterstützten die Entwicklung, Auswertung und Erstellung des Forschungsberichts. Die Verantwortung für die Veröffentlichung und deren Inhalte liegt beim menschlichen Autor. Eine externe Begutachtung oder unabhängige Replikation liegt nicht vor.
 \end{document}

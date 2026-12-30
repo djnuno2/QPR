@@ -1,5 +1,7 @@
 # QPR — lossless predictive coding of BF16 language model weights
 
+**Author: Nuno Rumor (independent researcher).** [Research preprint](docs/QPR11_Volltext.pdf) · DOI: [10.5281/zenodo.25776063](https://doi.org/10.5281/zenodo.25776063).
+
 Research reference implementation with full source, benchmark records, decoder, build scripts and a reproducibility guide. MIT-licensed project code. The upstream Qwen weights are separately licensed and are not redistributed here.
 
 **10.298807 bits per unique BF16 weight** on Qwen3-0.6B, including all archive metadata; the original three safetensors shards were reconstructed byte-for-byte. This is a research archive codec, with sequential entropy decoding. No inference speed or GPU throughput claim is made.
@@ -76,7 +78,7 @@ Without --write the decoder computes checksums only. Compile native modules on t
 
 - [data/](data/) — reference codec, encoder/decoder, reproduction scripts, original CSVs, logs, checksums and nested baseline source archives.
 - [baseline/qpr8/](baseline/qpr8/) — browse the original QPR8 and predecessor sources, including rank coding and baseline experiments.
-- [docs/QPR11_Volltext.pdf](docs/QPR11_Volltext.pdf) — German research report and extensive code/data appendix; [LaTeX manuscript](docs/QPR11.tex).
+- [docs/QPR11_Volltext.pdf](docs/QPR11_Volltext.pdf) — German research preprint, with equations, examples, results and repository references (no embedded source archive); [LaTeX manuscript](docs/QPR11.tex).
 - [beispiele.py](beispiele.py) — runnable educational examples, no model required.
 - [pruefung.py](pruefung.py) — model-dependent quick verification.
 - [tools/](tools/) — shard preparation and reproducible working-directory wrapper.

@@ -1,4 +1,6 @@
-# QPR11 · Quellen zum Forschungsbericht 2.0
+# QPR11 · Quellen zum Forschungsbericht 3.0
+Nuno Rumor, 30. Dezember 2026. DOI: [10.5281/zenodo.25776063](https://doi.org/10.5281/zenodo.25776063). Die PDF enthält keine eingebetteten Quelldateien.
+
 Das editierbare Manuskript QPR11.tex enthält alle Formeln, Tabellen, Abbildungen und Listings. Für den Satz mit einer vollständigen TeX-Live-Installation im entpackten Ordner zweimal folgenden Befehl ausführen.
 
     pdflatex -jobname=QPR11_Paper QPR11.tex
